@@ -5,8 +5,8 @@ import math
 import re
 
 
-def caption_header(width=1080, height=1920):
-    scale = min(width / 1080, height / 1920)
+def caption_header(width=1080, height=1920, video_frame=False):
+    scale = min(width / 1080, height / (560 if video_frame else 1920))
     size, outline, shadow, margin = (
         max(1, round(value * scale)) for value in (69, 6, 3, 60)
     )
@@ -33,7 +33,7 @@ def ass_time(centiseconds):
     return f"0:{minutes:02}:{seconds:02}.{hundredths:02}"
 
 
-def timed_captions(source, duration, width=1080, height=1920):
+def timed_captions(source, duration, width=1080, height=1920, video_frame=False):
     cues = json.loads(source)
     if not isinstance(cues, list) or not cues:
         raise ValueError(
@@ -84,7 +84,11 @@ def timed_captions(source, duration, width=1080, height=1920):
                 f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Main,,0,0,0,,{style}{' '.join(active)}"
             )
         previous_end = ticks[-1]
-    return caption_header(width, height) + "\n".join(events) + "\n"
+    return (
+        caption_header(width, height, video_frame=video_frame)
+        + "\n".join(events)
+        + "\n"
+    )
 
 
 def highlight_cues(words, duration):

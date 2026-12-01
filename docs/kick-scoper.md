@@ -27,9 +27,10 @@ Diretos gravam blocos de 30–600 s e usam tempos relativos ao master. Seleciona
 um momento ou definir um intervalo permite produzir MP4 com o mesmo renderer,
 formatos, legendas opcionais, cancelamento e recuperação da restante app.
 
-Não há heatmap Kick nem captura de chat nesta versão. A API oficial de eventos
-permitiria acrescentar chat por webhooks, mas exige infraestrutura pública e
-configuração própria. O caminho atual funciona pelo vídeo/áudio disponível.
+Não há heatmap Kick. A seleção de momentos continua a usar vídeo/áudio.
+O [chat opcional nos clips](stream-chat.md) usa a ligação pública de visitante
+no live, histórico limitado quando disponível ou um arquivo importado. O chat
+não é ainda um sinal de deteção Kick. Não requer configurar webhooks ou OAuth.
 Picos de volume também podem ser música/ruído e precisam de revisão humana.
 
 Sem áudio não são inventados candidatos; continuam possíveis cortes manuais.

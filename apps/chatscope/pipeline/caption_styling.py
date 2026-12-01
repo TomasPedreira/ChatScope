@@ -22,6 +22,7 @@ class CaptionStyler:
         profile,
         duration,
         canvas_size=(1080, 1920),
+        video_frame=False,
     ):
         if profile.style == "plain":
             return {"style": "plain", "renderFile": "captions.srt"}
@@ -44,7 +45,10 @@ class CaptionStyler:
         write_text_atomically(
             ass_path,
             timed_captions(
-                json.dumps(groups, ensure_ascii=False), duration, *canvas_size
+                json.dumps(groups, ensure_ascii=False),
+                duration,
+                *canvas_size,
+                video_frame=video_frame,
             ),
         )
         text_digest = sha256(

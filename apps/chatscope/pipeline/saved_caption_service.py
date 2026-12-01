@@ -24,6 +24,7 @@ class SavedCaptionService:
         folder,
         profile=None,
         canvas_size=(1080, 1920),
+        video_frame=False,
     ):
         profile = CaptionProfile.from_dict({} if profile is None else profile)
         transcript_bytes = self.transcript_path.read_bytes()
@@ -57,6 +58,7 @@ class SavedCaptionService:
                 profile,
                 end_seconds - start_seconds,
                 canvas_size,
+                video_frame=video_frame,
             )
             if cues
             else {"style": profile.style}

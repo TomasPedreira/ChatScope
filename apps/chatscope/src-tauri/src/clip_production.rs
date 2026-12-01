@@ -131,7 +131,9 @@ pub fn build_render_job_request(
     Ok(
         json!({"action":"render","id":generate_job_id(),"root":daily_output_root(),"source":source,"moments":clip_candidates,
         "clipProfile":clip_profile,"renderProfile":render_profile,"topic":topic,
-        "localMedia":analysis.and_then(|a|a.local_media.clone()),"mediaOrigin":analysis.map_or(0.0,|a|a.master_source_offset_seconds)}),
+        "localMedia":analysis.and_then(|a|a.local_media.clone()),"mediaOrigin":analysis.map_or(0.0,|a|a.master_source_offset_seconds),
+        "localChat":analysis.and_then(|a|a.local_chat.clone()),
+        "recordingStartedAt":analysis.and_then(|a|a.recording_started_at)}),
     )
 }
 

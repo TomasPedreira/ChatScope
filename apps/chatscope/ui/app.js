@@ -557,6 +557,7 @@ $("capture-form").addEventListener("submit", async (event) => {
       clipProfile,
       videoMode: $("video-mode").checked,
       captureSeconds: Number($("capture-seconds").value),
+      recordChat: $("render-chat").checked,
     });
     selectedClipTimeRange = null;
     selectedVideoCandidate = null;

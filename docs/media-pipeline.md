@@ -114,6 +114,12 @@ trabalhos anteriores automaticamente.
 
 ## CLI e rotina
 
+O [chat opcional](stream-chat.md) é independente do detector de momentos.
+ChatProfile controla captura/importação, sincronização e apresentação.
+Vídeo e chat ficam lado a lado, com alturas iguais e centrados na vertical;
+as legendas são compostas dentro da imagem antes de criar o canvas final.
+Nos diretos, ativar o chat antes de analisar para preservar a captura conjunta.
+
 `ChatScope.exe --media-job pedido.json` usa o mesmo pipeline. O JSON aceita
 `url`, `start`, `end`, `captureSeconds`, `clipProfile`, `renderProfile`, `topic`,
 `produce`, `output` e opcionalmente `outputRoot` e `moments` explícitos.

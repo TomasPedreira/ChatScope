@@ -69,6 +69,7 @@ class CaptionService:
         folder,
         profile=None,
         canvas_size=(1080, 1920),
+        video_frame=False,
     ):
         profile = CaptionProfile.from_dict({} if profile is None else profile)
         folder = Path(folder)
@@ -149,6 +150,7 @@ class CaptionService:
                 profile,
                 end_seconds - start_seconds,
                 canvas_size,
+                video_frame=video_frame,
             )
             if cues
             else {"style": profile.style}

@@ -19,6 +19,7 @@ class Renderer(ABC):
         clip_start_seconds,
         clip_end_seconds,
         render_profile,
+        chat_overlay=None,
     ):
         pass
 
@@ -34,6 +35,7 @@ class FFmpegRenderer(Renderer):
         clip_start_seconds,
         clip_end_seconds,
         render_profile,
+        chat_overlay=None,
     ):
         validate_render_profile(render_profile)
         source_metadata = probe_video(source_path)
@@ -52,6 +54,21 @@ class FFmpegRenderer(Renderer):
             "16:9": (1920, 1080),
             "1:1": (1080, 1080),
         }[render_profile.get("aspect", "9:16")]
+        canvas_width, canvas_height = width, height
+        composition = None
+        if chat_overlay is not None:
+            from .clip_layout import SideBySideLayout
+            from .chat_models import ChatProfile
+
+            chat_profile = chat_overlay["profile"]
+            if not isinstance(chat_profile, ChatProfile):
+                chat_profile = ChatProfile.from_dict(chat_profile)
+            composition = SideBySideLayout.calculate(
+                (width, height),
+                (source_metadata["width"], source_metadata["height"]),
+                chat_profile,
+            )
+            width, height = composition.video.width, composition.video.height
         fit = render_profile.get("fit", "pad")
         if fit == "pad":
             filters = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
@@ -59,6 +76,19 @@ class FFmpegRenderer(Renderer):
             filters = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
         filters += ",setsar=1"
         output_path = Path(output_path).resolve()
+        chat_metadata = None
+        if chat_overlay is not None:
+            from .chat_overlay import ChatOverlayRenderer
+
+            chat_metadata = ChatOverlayRenderer().write(
+                chat_overlay["timeline"],
+                chat_overlay["start"],
+                chat_overlay["end"],
+                output_path.parent,
+                chat_overlay["profile"],
+                (canvas_width, canvas_height),
+                panel_rect=composition.chat,
+            )
         caption_metadata = None
         if render_profile.get("captions"):
             from .caption_service import CaptionService
@@ -71,6 +101,7 @@ class FFmpegRenderer(Renderer):
                     output_path.parent,
                     render_profile.get("captionProfile", {}),
                     canvas_size=(width, height),
+                    video_frame=composition is not None,
                 )
             else:
                 caption_metadata = {
@@ -86,6 +117,14 @@ class FFmpegRenderer(Renderer):
                     if caption_metadata["style"] == "word_highlight"
                     else ",subtitles=captions.srt"
                 )
+        if composition is not None:
+            video, chat = composition.video, composition.chat
+            filters += (
+                f",pad={canvas_width}:{canvas_height}:{video.x}:{video.y}:black"
+                f",drawbox=x={chat.x}:y={chat.y}:w={chat.width}:h={chat.height}:color=0x141820:t=fill"
+            )
+        if chat_metadata is not None and chat_metadata["messageCount"]:
+            filters += ",ass=chat.ass"
         audio = (
             ["-af", "loudnorm=I=-16:TP=-2:LRA=7"] if source_metadata["audio"] else []
         )
@@ -132,8 +171,8 @@ class FFmpegRenderer(Renderer):
         )
         rendered_metadata = probe_video(output_path)
         if (rendered_metadata["width"], rendered_metadata["height"]) != (
-            width,
-            height,
+            canvas_width,
+            canvas_height,
         ) or abs(
             rendered_metadata["duration"] - (clip_end_seconds - clip_start_seconds)
         ) > 0.35:
@@ -142,4 +181,7 @@ class FFmpegRenderer(Renderer):
             )
         if caption_metadata is not None:
             rendered_metadata["captions"] = caption_metadata
+        if chat_metadata is not None:
+            rendered_metadata["chat"] = chat_metadata
+            rendered_metadata["composition"] = composition.to_dict()
         return rendered_metadata

@@ -12,6 +12,42 @@ use std::{
 use tokio::io::AsyncWriteExt;
 fn prepare_worker_runtime(root: &Path) -> Result<PathBuf, String> {
     let files = [
+        (
+            "clip_layout.py",
+            include_str!("../../pipeline/clip_layout.py"),
+        ),
+        (
+            "chat_models.py",
+            include_str!("../../pipeline/chat_models.py"),
+        ),
+        (
+            "chat_overlay.py",
+            include_str!("../../pipeline/chat_overlay.py"),
+        ),
+        (
+            "chat_providers.py",
+            include_str!("../../pipeline/chat_providers.py"),
+        ),
+        (
+            "youtube_chat_provider.py",
+            include_str!("../../pipeline/youtube_chat_provider.py"),
+        ),
+        (
+            "twitch_chat_provider.py",
+            include_str!("../../pipeline/twitch_chat_provider.py"),
+        ),
+        (
+            "kick_chat_provider.py",
+            include_str!("../../pipeline/kick_chat_provider.py"),
+        ),
+        (
+            "chat_fetch.py",
+            include_str!("../../pipeline/chat_fetch.py"),
+        ),
+        (
+            "chat_service.py",
+            include_str!("../../pipeline/chat_service.py"),
+        ),
         ("__init__.py", include_str!("../../pipeline/__init__.py")),
         (
             "caption_style.py",

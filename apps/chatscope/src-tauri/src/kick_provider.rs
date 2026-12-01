@@ -117,6 +117,7 @@ impl SourceProvider for KickProvider {
                 end,
                 profile,
                 options.capture_seconds,
+                options.record_chat,
                 cancel,
             )
             .await?;

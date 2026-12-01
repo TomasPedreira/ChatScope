@@ -106,6 +106,9 @@ pub fn analyze_with_profile(
             signal: "youtube_heatmap".into(),
             time_origin: "source".into(),
             local_media: None,
+            local_chat: None,
+            recording_started_at: None,
+            chat_status: None,
             master_source_offset_seconds: 0.0,
             clip_profile: profile.clone(),
             availability: if available {

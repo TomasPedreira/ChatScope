@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 import hashlib
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import url2pathname
@@ -141,6 +142,7 @@ class YtDlpSource(MediaSource):
             if len(selected) == 2:
                 mapping = ["-map", "0:v:0", "-map", "1:a:0?"]
             target = directory / "recording.mp4"
+            self.recording_started_at = time.time()
             run_media_command(
                 [
                     resolve_ffmpeg_executable(),

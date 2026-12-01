@@ -23,6 +23,7 @@ pub(crate) fn start_capture(
     clip_profile: Option<clip_profiles::ClipProfile>,
     video_mode: Option<bool>,
     capture_seconds: Option<u32>,
+    record_chat: Option<bool>,
     state: State<'_, SharedAnalysisSession>,
 ) -> Result<(), String> {
     let input = source_providers::parse_source_input(&url)?;
@@ -35,6 +36,7 @@ pub(crate) fn start_capture(
     let options = source_providers::CaptureOptions {
         video_mode: video_mode.unwrap_or(false),
         capture_seconds,
+        record_chat: record_chat.unwrap_or(false),
     };
     let parse_optional = |s: Option<String>| {
         s.filter(|s| !s.trim().is_empty())
@@ -311,4 +313,14 @@ pub(crate) async fn pick_media_source() -> Result<Option<String>, String> {
                 .map_err(|_| "Ficheiro inválido.".into())
         })
         .transpose()
+}
+
+#[tauri::command]
+pub(crate) async fn pick_chat_archive() -> Result<Option<String>, String> {
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Importar chat sincronizado")
+        .add_filter("Chat JSON", &["json"])
+        .pick_file()
+        .await
+        .map(|file| file.path().to_string_lossy().into_owned()))
 }

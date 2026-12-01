@@ -38,12 +38,20 @@ pub(crate) async fn run_media_job(args: &[String]) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     profile.validate()?;
+    let render_profile: clip_profiles::RenderProfile = serde_json::from_value(
+        job.get("renderProfile")
+            .cloned()
+            .unwrap_or(serde_json::json!({})),
+    )
+    .map_err(|error| error.to_string())?;
+    render_profile.validate()?;
     let (source, analysis) = media_analysis::analyze_media_source_in(
         &input.url,
         job["start"].as_f64(),
         job["end"].as_f64(),
         &profile,
         capture_seconds as u32,
+        render_profile.chat_profile.enabled,
         Arc::new(AtomicBool::new(false)),
         job["outputRoot"]
             .as_str()
@@ -71,12 +79,6 @@ pub(crate) async fn run_media_job(args: &[String]) -> Result<(), String> {
             )?;
             return Ok(());
         }
-        let render_profile = serde_json::from_value(
-            job.get("renderProfile")
-                .cloned()
-                .unwrap_or(serde_json::json!({})),
-        )
-        .map_err(|e| e.to_string())?;
         let mut request = clip_production::build_render_job_request(
             &source,
             Some(&analysis),
@@ -87,6 +89,9 @@ pub(crate) async fn run_media_job(args: &[String]) -> Result<(), String> {
         )?;
         if let Some(root) = job.get("outputRoot") {
             request["root"] = root.clone();
+        }
+        if let Some(chat) = job.get("chat") {
+            request["chat"] = chat.clone();
         }
         production_store::write_json_atomically(
             &manager
@@ -163,6 +168,7 @@ pub(crate) async fn run_youtube_scope(args: &[String]) -> Result<(), String> {
             source_providers::CaptureOptions {
                 video_mode: false,
                 capture_seconds: 120,
+                record_chat: false,
             },
             Arc::new(AtomicBool::new(false)),
         )

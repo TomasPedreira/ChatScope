@@ -9,8 +9,22 @@ import { invokeTauriCommand } from "./tauri_client.js";
 export function createClipProductionView(getSessionSnapshot) {
   let isProductionRunning = false;
   let lastProductionSignature = "";
+  let chatArchivePath = null;
   async function refreshProductionState() {
     try {
+      if (!chatArchivePath) {
+        const snapshot = getSessionSnapshot();
+        const capture = snapshot?.video?.chatStatus;
+        if (capture) {
+          $("chat-archive").textContent = "Chat: " + capture.status
+            + " (" + (capture.messageCount || 0) + ")"
+            + (capture.detail ? " · " + capture.detail : "");
+        } else if ($("render-chat").checked && snapshot?.source?.kind?.endsWith("_live")) {
+          $("chat-archive").textContent = "Este bloco não tem captura de chat. Importa um arquivo ou analisa um novo bloco.";
+        } else {
+          $("chat-archive").textContent = "Chat da fonte";
+        }
+      }
       const job = await invokeTauriCommand("get_production");
       if (!job) return;
       isProductionRunning = job.busy;
@@ -65,6 +79,11 @@ export function createClipProductionView(getSessionSnapshot) {
               `${index + 1}. ${formatMediaTime(clip.moment?.start)} — ${formatMediaTime(clip.moment?.end)} · ${statuses[clip.status] || clip.status}${clip.error ? ` · ${clip.error}` : ""}`,
             ),
           );
+          if (clip.chat) {
+            row.append(createTextElement("span", "", "Chat: " + clip.chat.status
+              + " (" + (clip.chat.messageCount || 0) + ")"
+              + (clip.chat.detail ? " · " + clip.chat.detail : "")));
+          }
           if (clip.status === "ready") {
             const open = createTextElement("button", "", "Rever MP4 ↗");
             open.type = "button";
@@ -103,6 +122,16 @@ export function createClipProductionView(getSessionSnapshot) {
               model: "small",
               style: $("caption-style").value,
             },
+            chatProfile: $("render-chat").checked ? {
+              enabled: true,
+              position: $("chat-position").value,
+              widthPercent: Number($("chat-width").value),
+              maxMessages: Number($("chat-count").value),
+              messageSeconds: Number($("chat-seconds").value),
+              offsetSeconds: Number($("chat-offset").value),
+              required: $("chat-required").checked,
+              archivePath: chatArchivePath,
+            } : undefined,
           },
           topic: $("render-topic").value,
         });
@@ -117,6 +146,27 @@ export function createClipProductionView(getSessionSnapshot) {
       .then(refreshProductionState)
       .catch((error) => showToast(String(error))),
   );
+  function updateChatControls() {
+    for (const id of ["chat-position", "chat-width", "chat-count", "chat-seconds",
+      "chat-offset", "chat-required", "chat-import", "chat-clear"]) {
+      $(id).disabled = !$("render-chat").checked;
+    }
+  }
+  $("render-chat").addEventListener("change", updateChatControls);
+  $("chat-import").addEventListener("click", async () => {
+    try {
+      const selected = await invokeTauriCommand("pick_chat_archive");
+      if (selected) {
+        chatArchivePath = selected;
+        $("chat-archive").textContent = selected;
+      }
+    } catch (error) { showToast(String(error)); }
+  });
+  $("chat-clear").addEventListener("click", () => {
+    chatArchivePath = null;
+    $("chat-archive").textContent = "Chat da fonte";
+  });
+  updateChatControls();
   function updateCaptionLanguageControls() {
     $("caption-source-language").disabled = !$("render-captions").checked;
     $("caption-target-language").disabled = !$("render-captions").checked;

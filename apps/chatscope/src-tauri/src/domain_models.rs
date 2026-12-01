@@ -64,4 +64,10 @@ pub struct VideoAnalysis {
     #[serde(default, skip_serializing)]
     #[serde(rename = "mediaOrigin")]
     pub master_source_offset_seconds: f64,
+    #[serde(default, skip_serializing)]
+    pub local_chat: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub recording_started_at: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_status: Option<serde_json::Value>,
 }

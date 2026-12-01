@@ -17,6 +17,7 @@ pub async fn analyze_media_source(
     end: Option<f64>,
     profile: &ClipProfile,
     capture_seconds: u32,
+    record_chat: bool,
     cancel: Arc<AtomicBool>,
 ) -> Result<(MediaSource, VideoAnalysis), String> {
     analyze_media_source_in(
@@ -25,6 +26,7 @@ pub async fn analyze_media_source(
         end,
         profile,
         capture_seconds,
+        record_chat,
         cancel,
         daily_output_root(),
     )
@@ -37,11 +39,13 @@ pub async fn analyze_media_source_in(
     end: Option<f64>,
     profile: &ClipProfile,
     capture_seconds: u32,
+    record_chat: bool,
     cancel: Arc<AtomicBool>,
     output_root: PathBuf,
 ) -> Result<(MediaSource, VideoAnalysis), String> {
     let request = json!({"action":"analyze", "id":generate_job_id(), "root":output_root, "url":url,
-        "start":start,"end":end,"clipProfile":profile,"captureSeconds":capture_seconds});
+        "start":start,"end":end,"clipProfile":profile,"captureSeconds":capture_seconds,
+        "recordChat":record_chat});
     let result = run_media_worker(&request, cancel, 1000).await?;
     let source: MediaSource =
         serde_json::from_value(result["source"].clone()).map_err(|e| e.to_string())?;

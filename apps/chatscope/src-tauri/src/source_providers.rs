@@ -33,6 +33,7 @@ pub struct Capabilities {
 pub struct CaptureOptions {
     pub video_mode: bool,
     pub capture_seconds: u32,
+    pub record_chat: bool,
 }
 
 pub trait SourceProvider: Send + Sync {
@@ -95,6 +96,7 @@ impl SourceProvider for TwitchProvider {
                     end,
                     _profile,
                     options.capture_seconds,
+                    options.record_chat,
                     cancel,
                 )
                 .await?;
@@ -181,6 +183,7 @@ impl SourceProvider for YouTubeProvider {
                 end,
                 profile,
                 options.capture_seconds,
+                options.record_chat,
                 cancel,
             )
             .await?;
@@ -231,6 +234,7 @@ impl SourceProvider for LocalProvider {
                 end,
                 profile,
                 options.capture_seconds,
+                options.record_chat,
                 cancel,
             )
             .await?;

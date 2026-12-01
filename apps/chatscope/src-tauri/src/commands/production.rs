@@ -37,14 +37,42 @@ pub(crate) fn create_clips(
                 reason: "Intervalo escolhido para revisão".into(),
             })]
         };
-        clip_production::build_render_job_request(
+        let render_profile = render_profile.unwrap_or_default();
+        let chat_profile = render_profile.chat_profile.clone();
+        let chat_windows = clip_candidates.clone();
+        let mut request = clip_production::build_render_job_request(
             source,
             session.video_analysis.as_ref(),
             clip_candidates,
             &session.clip_profile,
-            render_profile.unwrap_or_default(),
+            render_profile,
             &topic.unwrap_or_else(|| "geral".into()),
-        )?
+        )?;
+        if request["renderProfile"]["chatProfile"]["enabled"] == true
+            && session.video_analysis.is_none()
+            && !session.chat_messages.is_empty()
+            && session.status == "complete"
+        {
+            let messages: Vec<_> = session
+                .chat_messages
+                .iter()
+                .filter(|message| {
+                    let offset = message.offset + chat_profile.offset_seconds;
+                    chat_windows.iter().any(|window| {
+                        offset >= window.start - chat_profile.message_seconds && offset < window.end
+                    })
+                })
+                .take(50_001)
+                .collect();
+            // Larger sessions use bounded per-clip replay acquisition instead.
+            if messages.len() <= 50_000 {
+                request["chat"] = serde_json::json!({
+                    "schemaVersion":1, "provider":"twitch", "sourceId":source.id,
+                    "timeOrigin":"source", "messages":messages,
+                });
+            }
+        }
+        request
     };
     clip_production::start_clip_production(production.inner().clone(), request)
 }

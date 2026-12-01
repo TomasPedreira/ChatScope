@@ -9,12 +9,15 @@ from .media_tools import probe_video
 from .job_storage import save_production_manifest, current_lisbon_date
 from .request_validation import validate_clip_profile, validate_render_profile
 from .review_index import build_review_index
+from .chat_models import ChatProfile
+from .chat_service import ChatService
 
 
 def render_clip_batch(request):
     render_profile = request["renderProfile"]
     validate_render_profile(render_profile)
     validate_clip_profile(request["clipProfile"])
+    chat_profile = ChatProfile.from_dict(render_profile.get("chatProfile", {}))
     output_root = Path(request["root"]).resolve()
     job_folder = output_root / current_lisbon_date() / "jobs" / request["id"]
     job_folder.mkdir(parents=True, exist_ok=False)
@@ -66,6 +69,33 @@ def render_clip_batch(request):
                     raise ValueError("Momento fora do intervalo da origem.")
                 clip_folder = job_folder / str(clip["index"] + 1)
                 clip_folder.mkdir()
+                chat_overlay = None
+                if chat_profile.enabled:
+                    cached_chat = request.get("localChat")
+                    if cached_chat and not Path(cached_chat).resolve().is_relative_to(
+                        output_root / "cache"
+                    ):
+                        raise ValueError(
+                            "O chat capturado não pertence à cache desta aplicação."
+                        )
+                    chat_timeline, chat_metadata = ChatService().acquire(
+                        {**bounds, "url": source_url},
+                        clip_start_seconds,
+                        clip_end_seconds,
+                        clip_folder,
+                        chat_profile,
+                        cached_chat,
+                        request.get("chat"),
+                        recording_started_at=request.get("recordingStartedAt"),
+                    )
+                    clip["chat"] = chat_metadata
+                    if chat_timeline is not None:
+                        chat_overlay = {
+                            "timeline": chat_timeline,
+                            "profile": chat_profile,
+                            "start": clip_start_seconds,
+                            "end": clip_end_seconds,
+                        }
                 local_master_path = request.get("localMedia")
                 if local_master_path:
                     local_master_path = Path(local_master_path).resolve(strict=True)
@@ -102,6 +132,7 @@ def render_clip_batch(request):
                     clip_start_seconds - master_source_offset_seconds,
                     clip_end_seconds - master_source_offset_seconds,
                     render_profile,
+                    chat_overlay=chat_overlay,
                 )
                 with rendered_clip_path.open("rb") as stream:
                     from hashlib import sha256
@@ -129,6 +160,11 @@ def render_clip_batch(request):
                 )
                 if "captions" in rendered_metadata:
                     clip["captions"] = rendered_metadata["captions"]
+                if "chat" in rendered_metadata:
+                    clip["chat"].update(rendered_metadata["chat"])
+                    if clip["chat"].get("timelineStatus") == "partial":
+                        clip["chat"]["status"] = "partial"
+                    clip["composition"] = rendered_metadata["composition"]
             except Exception as error:
                 clip.update(status="error", error=str(error)[:1800])
             save_production_manifest(job_folder, output_root, manifest)

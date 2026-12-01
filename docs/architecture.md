@@ -71,6 +71,11 @@ recebe ficheiros locais e intervalos, sem conhecer a plataforma.
 
 ## Interface
 
+O [chat nos clips](stream-chat.md) acrescenta contratos e adapters de aquisição
+independentes, arquivos reutilizáveis e composição lado a lado. O renderer usa
+SideBySideLayout para centrar vídeo/chat com alturas iguais e compõe as legendas
+na imagem do vídeo antes das margens do canvas.
+
 `ui/app.js` coordena a sessão, a seleção e as views de chat/vídeo. Os nomes
 genéricos são `renderVideoAnalysis`, `selectedVideoCandidate` e `isVideoAnalysis`.
 `clip_production_view.js` mantém os controlos e progresso de produção;

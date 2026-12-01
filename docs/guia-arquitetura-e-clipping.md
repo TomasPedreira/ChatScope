@@ -1,7 +1,7 @@
 # Guia da arquitetura e do clipping por plataforma
 
-Este guia descreve a implementação existente na branch `kick_scoper`, revista em
-2026-11-27. A ChatScope recebe uma fonte, procura sinais de possíveis momentos
+Este guia descreve a implementação existente na branch `stream_chat`, revista em
+2026-12-01. A ChatScope recebe uma fonte, procura sinais de possíveis momentos
 relevantes, sugere intervalos e produz MP4 locais para revisão. O utilizador pode
 ajustar os intervalos ou definir cortes manualmente antes de produzir.
 
@@ -175,7 +175,8 @@ não há uma segunda análise automática por áudio. Há sempre seleção manua
 
 `YtDlpSource` reconhece `is_live`, obtém as faixas e grava com FFmpeg um bloco
 de 30–600 s a partir desse momento. O áudio dessa gravação alimenta o detector.
-Não há aquisição de chat YouTube nem dependência de um heatmap live.
+O [chat opcional para apresentação](stream-chat.md) é recolhido em paralelo
+quando ativado; a deteção de momentos continua a usar áudio, sem heatmap live.
 
 O master fica guardado para produzir os cortes posteriormente, sem esperar pelo
 VOD. `timeOrigin="recording"` significa que 60 s são 60 s após o início desse
@@ -226,7 +227,8 @@ instalada por `Setup-Kick.ps1`.
 O sinal atual é **energia de áudio**: obtém-se media, calcula-se o sinal e Rust
 seleciona os picos. Num VOD/clip o intervalo de análise tem até 600 s; num live
 grava-se um bloco de 30–600 s e usam-se os tempos dessa gravação. Não existe
-aquisição de chat Kick nem heatmap Kick implementados. Música, gritos ou ruído
+heatmap Kick implementado. O [chat opcional nos clips](stream-chat.md) tem
+aquisição separada e ainda não alimenta este detector. Música, gritos ou ruído
 também podem produzir candidatos; é necessário confirmar o contexto.
 
 ### Ficheiros locais

@@ -183,6 +183,8 @@ pub struct RenderProfile {
     pub include_captions: bool,
     #[serde(default, skip_serializing_if = "CaptionProfile::is_default")]
     pub caption_profile: CaptionProfile,
+    #[serde(default, skip_serializing_if = "ChatProfile::is_default")]
+    pub chat_profile: ChatProfile,
 }
 impl Default for RenderProfile {
     fn default() -> Self {
@@ -191,16 +193,70 @@ impl Default for RenderProfile {
             framing_mode: "pad".into(),
             include_captions: false,
             caption_profile: CaptionProfile::default(),
+            chat_profile: ChatProfile::default(),
         }
     }
 }
 impl RenderProfile {
     pub fn validate(&self) -> Result<(), String> {
         self.caption_profile.validate()?;
+        self.chat_profile.validate()?;
         if !["9:16", "16:9", "1:1"].contains(&self.aspect_ratio.as_str())
             || !["pad", "crop"].contains(&self.framing_mode.as_str())
         {
             return Err("Formato ou enquadramento inválido.".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct ChatProfile {
+    pub enabled: bool,
+    pub position: String,
+    pub width_percent: u32,
+    pub max_messages: usize,
+    pub message_seconds: f64,
+    pub offset_seconds: f64,
+    pub required: bool,
+    pub archive_path: Option<String>,
+}
+
+impl Default for ChatProfile {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            position: "right".into(),
+            width_percent: 30,
+            max_messages: 6,
+            message_seconds: 8.0,
+            offset_seconds: 0.0,
+            required: false,
+            archive_path: None,
+        }
+    }
+}
+
+impl ChatProfile {
+    fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !["left", "right"].contains(&self.position.as_str())
+            || !(20..=60).contains(&self.width_percent)
+            || !(1..=10).contains(&self.max_messages)
+            || !self.message_seconds.is_finite()
+            || !(1.0..=30.0).contains(&self.message_seconds)
+            || !self.offset_seconds.is_finite()
+            || !(-120.0..=120.0).contains(&self.offset_seconds)
+            || self
+                .archive_path
+                .as_ref()
+                .is_some_and(|path| path.trim().is_empty())
+        {
+            return Err("Perfil de chat inválido.".into());
         }
         Ok(())
     }
@@ -255,5 +311,48 @@ impl CaptionProfile {
             return Err("Escolhe um modelo Whisper multilingue com tradução.".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod chat_profile_tests {
+    use super::*;
+
+    #[test]
+    fn chat_profile_round_trips_without_changing_old_render_requests() {
+        let value = serde_json::json!({"aspect":"9:16","chatProfile":{
+            "enabled":true,"position":"left","widthPercent":40,
+            "maxMessages":4,"messageSeconds":6.0,"offsetSeconds":-2.5,
+            "required":true,"archivePath":null
+        }});
+        let profile: RenderProfile = serde_json::from_value(value.clone()).unwrap();
+        profile.validate().unwrap();
+        assert_eq!(profile.chat_profile.offset_seconds, -2.5);
+        assert_eq!(
+            serde_json::to_value(profile).unwrap()["chatProfile"],
+            value["chatProfile"]
+        );
+        let old: RenderProfile = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(
+            serde_json::to_value(old)
+                .unwrap()
+                .get("chatProfile")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn chat_profile_rejects_bad_layout_and_sync_values() {
+        for value in [
+            serde_json::json!({"widthPercent":90}),
+            serde_json::json!({"maxMessages":0}),
+            serde_json::json!({"offsetSeconds":121}),
+            serde_json::json!({"messageSeconds":0}),
+            serde_json::json!({"position":"arbitrary"}),
+            serde_json::json!({"archivePath":" "}),
+        ] {
+            let profile: ChatProfile = serde_json::from_value(value).unwrap();
+            assert!(profile.validate().is_err());
+        }
     }
 }

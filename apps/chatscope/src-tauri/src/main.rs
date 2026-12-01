@@ -84,7 +84,8 @@ fn main() {
             commands::production::cancel_production,
             commands::production::retry_production,
             commands::production::open_media_output,
-            commands::analysis::pick_media_source
+            commands::analysis::pick_media_source,
+            commands::analysis::pick_chat_archive
         ])
         .run(tauri::generate_context!())
         .expect("Não foi possível iniciar o ChatScope");
