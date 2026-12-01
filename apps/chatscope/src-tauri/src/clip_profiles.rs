@@ -214,6 +214,11 @@ impl RenderProfile {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct ChatProfile {
     pub enabled: bool,
+    #[serde(
+        default = "default_chat_layout",
+        skip_serializing_if = "is_default_chat_layout"
+    )]
+    pub layout: String,
     pub position: String,
     pub width_percent: u32,
     pub max_messages: usize,
@@ -227,6 +232,7 @@ impl Default for ChatProfile {
     fn default() -> Self {
         Self {
             enabled: false,
+            layout: default_chat_layout(),
             position: "right".into(),
             width_percent: 30,
             max_messages: 6,
@@ -244,7 +250,8 @@ impl ChatProfile {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if !["left", "right"].contains(&self.position.as_str())
+        if !["stacked", "side_by_side"].contains(&self.layout.as_str())
+            || !["left", "right"].contains(&self.position.as_str())
             || !(20..=60).contains(&self.width_percent)
             || !(1..=10).contains(&self.max_messages)
             || !self.message_seconds.is_finite()
@@ -260,6 +267,13 @@ impl ChatProfile {
         }
         Ok(())
     }
+}
+
+fn default_chat_layout() -> String {
+    "stacked".into()
+}
+fn is_default_chat_layout(layout: &str) -> bool {
+    layout == "stacked"
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -328,6 +342,7 @@ mod chat_profile_tests {
         let profile: RenderProfile = serde_json::from_value(value.clone()).unwrap();
         profile.validate().unwrap();
         assert_eq!(profile.chat_profile.offset_seconds, -2.5);
+        assert_eq!(profile.chat_profile.layout, "stacked");
         assert_eq!(
             serde_json::to_value(profile).unwrap()["chatProfile"],
             value["chatProfile"]
@@ -349,6 +364,7 @@ mod chat_profile_tests {
             serde_json::json!({"offsetSeconds":121}),
             serde_json::json!({"messageSeconds":0}),
             serde_json::json!({"position":"arbitrary"}),
+            serde_json::json!({"layout":"invalid"}),
             serde_json::json!({"archivePath":" "}),
         ] {
             let profile: ChatProfile = serde_json::from_value(value).unwrap();

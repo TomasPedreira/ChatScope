@@ -5,9 +5,9 @@ reutilizável, independente de legendas, deteção de momentos e aquisição do 
 
 ## Composição pedida
 
-Vídeo e chat ficam **lado a lado, com a mesma altura**, centrados juntos
-verticalmente no canvas de saída. O chat fica à direita por defeito, podendo
-passar para a esquerda. O vídeo mantém a proporção original. As legendas são
+O **vídeo fica em cima e o chat em baixo, com a mesma altura**. Os dois painéis
+têm a mesma largura e o conjunto fica centrado verticalmente no canvas de saída.
+O vídeo mantém a proporção original. As legendas são
 compostas **sobre a parte inferior da imagem do vídeo**, antes de adicionar as
 margens e o painel de chat; não ficam na margem preta do Short.
 
@@ -15,18 +15,24 @@ margens e o painel de chat; não ficam na margem preta do Short.
              Canvas 9:16
 ┌─────────────────────────────────────┐
 │          margem superior            │
-├──────────────────────────┬──────────┤
-│        VÍDEO             │ CHAT     │
-│                          │ user: …  │
-│   LEGENDAS SOBRE IMAGEM   │ user: …  │
-├──────────────────────────┴──────────┤
+├─────────────────────────────────────┤
+│                VÍDEO                │
+│                                     │
+│       LEGENDAS SOBRE IMAGEM         │
+├─────────────────────────────────────┤
+│                CHAT                 │
+│             user: …                 │
+│             user: …                 │
+├─────────────────────────────────────┤
 │          margem inferior            │
 └─────────────────────────────────────┘
 ```
 
-`SideBySideLayout` calcula os retângulos a partir do canvas, proporção da fonte
-e largura de chat. Também funciona em 16:9, 1:1 e com fontes verticais; se o
-grupo exceder a altura disponível, reduz o grupo e centra-o nas duas direções.
+`StackedLayout` calcula os retângulos a partir do canvas e da proporção da fonte.
+Também funciona em 16:9, 1:1 e com fontes verticais; se o grupo exceder a altura
+disponível, reduz os dois painéis em conjunto e centra-os nas duas direções.
+O perfil avançado `layout: "side_by_side"` mantém disponível a composição lateral
+para pedidos guardados que a selecionem explicitamente. A UI usa `stacked`.
 
 ## Contratos e módulos
 
@@ -39,7 +45,7 @@ flowchart LR
   I["Arquivo JSON importado"] --> J
   J --> S["ChatService: fonte / relógio / janela / política"]
   S --> A["ChatOverlayRenderer: ASS temporizado"]
-  L["SideBySideLayout"] --> A
+  L["StackedLayout"] --> A
   L --> R["FFmpegRenderer"]
   C["CaptionService: imagem do vídeo"] --> R
   A --> R
@@ -59,7 +65,7 @@ Todos os módulos Python estão em `apps/chatscope/pipeline/`:
 | `chat_service.py` | Lifecycle, importação, validação da fonte, janela e arquivos reutilizáveis. |
 | `clip_layout.py` | Geometria comum de vídeo/chat; não conhece plataformas. |
 | `chat_overlay.py` | Texto seguro e eventos ASS, scrolling e visibilidade. |
-| `video_renderer.py` | Legendas na imagem, composição lado a lado e encoding final. |
+| `video_renderer.py` | Legendas na imagem, composição com vídeo em cima e chat em baixo e encoding final. |
 
 Rust mantém o perfil tipado e a validação em `clip_profiles.rs`, passa a intenção
 de captura durante a análise e inclui os módulos Python na runtime. A UI usa
@@ -98,7 +104,7 @@ e latência de entrega podem introduzir diferença em relação ao frame de víd
 `offsetSeconds` permite ajustar isso: um valor positivo mostra o chat mais tarde.
 Não se promete sincronização ao milissegundo.
 
-Ativar **Chat ao lado antes de analisar um direto**. Se for ativado apenas
+Ativar **Chat em baixo antes de analisar um direto**. Se for ativado apenas
 depois, é necessário importar chat guardado da mesma gravação. Um arquivo de
 outra gravação do mesmo canal é rejeitado pelo `originUtc`, além do ID e provider.
 
@@ -121,8 +127,7 @@ cancelar ou fechar a app termina também a aquisição de chat.
     },
     "chatProfile": {
       "enabled": true,
-      "position": "right",
-      "widthPercent": 30,
+      "layout": "stacked",
       "maxMessages": 6,
       "messageSeconds": 8,
       "offsetSeconds": 0,
@@ -133,8 +138,8 @@ cancelar ou fechar a app termina também a aquisição de chat.
 }
 ```
 
-Na UI: **Chat ao lado → Configurar chat**. Escolher lado, largura, número de
-mensagens, duração de visibilidade, atraso e, opcionalmente, um arquivo JSON.
+Na UI: **Chat em baixo → Configurar chat**. Escolher número de mensagens,
+duração de visibilidade, atraso e, opcionalmente, um arquivo JSON.
 Os controlos de produção aplicam-se também a todos os candidatos selecionados.
 
 `required=true` impede entregar um clip quando o chat está indisponível, vazio
@@ -142,11 +147,12 @@ ou marcado como parcial. A UI ativa essa política por defeito. Com `false`,
 um erro de chat permite produzir o vídeo, ficando o aviso no manifest. Não
 garante que o serviço tenha devolvido todas as mensagens possíveis.
 
-Limites: largura 20–60%; 1–10 mensagens visíveis; visibilidade 1–30 s;
+Limites: 1–10 mensagens visíveis; visibilidade 1–30 s;
 ajuste de sincronização ±120 s; até 50 000 mensagens por aquisição e arquivos
 JSON até 32 MB. A apresentação atualiza até 10 vezes por segundo, mantendo o
 trabalho proporcional à duração do clip; o arquivo preserva as mensagens
-recolhidas, incluindo as que não couberam visualmente.
+recolhidas, incluindo as que não couberam visualmente. Apenas no perfil lateral
+avançado, `widthPercent` permite reservar 20–60% da largura para o chat.
 
 ## Arquivo comum e outputs
 
@@ -201,11 +207,12 @@ disponibilidade de todos os VODs ou streams.
 
 Validação registada em 2026-12-01:
 
-- 26 testes Rust, 45 Python e quatro suites headless da UI passaram.
+- 26 testes Rust, 46 Python e quatro suites headless da UI passaram.
 - A CLI nativa percorreu Rust → worker incorporado → arquivo de chat → FFmpeg
   e produziu um MP4 1080×1920 de 5 s; dimensões, duração e SHA-256 confirmados.
 - A composição real foi verificada por frames: chat sincronizado, painéis com
-  altura igual, grupo centrado e legendas dentro da imagem. A prévia de layout
+  altura igual, vídeo em cima, chat em baixo, grupo centrado e legendas dentro
+  da imagem. A prévia de layout
   usa vídeo, mensagens e texto sintéticos, identificados como dados de teste.
 - Replay Twitch público devolveu 29 mensagens no intervalo pedido.
 - Uma captura YouTube de 30 s devolveu quatro mensagens novas.

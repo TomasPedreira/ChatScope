@@ -1,6 +1,7 @@
 """Pixel geometry for a centered video and chat group on any output canvas."""
 
 from dataclasses import dataclass, asdict
+from typing import ClassVar
 
 
 def even(value):
@@ -16,11 +17,52 @@ class FrameRect:
 
 
 @dataclass(frozen=True)
-class SideBySideLayout:
+class ClipComposition:
     video: FrameRect
     chat: FrameRect
     canvas_width: int
     canvas_height: int
+    mode: ClassVar[str]
+
+    def to_dict(self):
+        return {
+            "mode": self.mode,
+            "video": asdict(self.video),
+            "chat": asdict(self.chat),
+            "canvas": [self.canvas_width, self.canvas_height],
+            "captions": "inside_video_bottom",
+        }
+
+
+class StackedLayout(ClipComposition):
+    """Video above chat; equal panel heights and one centered vertical group."""
+
+    mode = "stacked"
+
+    @classmethod
+    def calculate(cls, canvas_size, source_size, chat_profile):
+        width, height = canvas_size
+        source_width, source_height = source_size
+        gap = even(min(width, height) * 0.012)
+        panel_width = width
+        panel_height = even(panel_width * source_height / source_width)
+        if panel_height * 2 + gap > height:
+            panel_height = even((height - gap) / 2)
+            panel_width = min(width, even(panel_height * source_width / source_height))
+        left = (width - panel_width) // 2
+        top = (height - panel_height * 2 - gap) // 2
+        return cls(
+            FrameRect(left, top, panel_width, panel_height),
+            FrameRect(left, top + panel_height + gap, panel_width, panel_height),
+            width,
+            height,
+        )
+
+
+class SideBySideLayout(ClipComposition):
+    """Explicit legacy layout, retained for saved requests selecting it."""
+
+    mode = "side_by_side"
 
     @classmethod
     def calculate(cls, canvas_size, source_size, chat_profile):
@@ -49,11 +91,9 @@ class SideBySideLayout:
             height,
         )
 
-    def to_dict(self):
-        return {
-            "mode": "side_by_side",
-            "video": asdict(self.video),
-            "chat": asdict(self.chat),
-            "canvas": [self.canvas_width, self.canvas_height],
-            "captions": "inside_video_bottom",
-        }
+
+def calculate_composition(canvas_size, source_size, chat_profile):
+    layout_type = (
+        StackedLayout if chat_profile.layout == "stacked" else SideBySideLayout
+    )
+    return layout_type.calculate(canvas_size, source_size, chat_profile)

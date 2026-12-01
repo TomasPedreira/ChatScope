@@ -116,7 +116,7 @@ trabalhos anteriores automaticamente.
 
 O [chat opcional](stream-chat.md) é independente do detector de momentos.
 ChatProfile controla captura/importação, sincronização e apresentação.
-Vídeo e chat ficam lado a lado, com alturas iguais e centrados na vertical;
+O vídeo fica em cima e o chat em baixo, com alturas iguais e o conjunto centrado na vertical;
 as legendas são compostas dentro da imagem antes de criar o canvas final.
 Nos diretos, ativar o chat antes de analisar para preservar a captura conjunta.
 

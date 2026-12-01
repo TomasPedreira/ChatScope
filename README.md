@@ -28,6 +28,6 @@ ficam no perfil do Windows.
 
 A [arquitetura e convenções de naming](docs/architecture.md) descreve os módulos atuais e onde ficam os candidatos e MP4.
 
-O [chat nos clips](docs/stream-chat.md) coloca vídeo e chat lado a lado, com a mesma altura e centrados na vertical. As legendas ficam dentro da imagem do vídeo. Inclui adapters Twitch/YouTube/Kick e importação de arquivos sincronizados.
+O [chat nos clips](docs/stream-chat.md) coloca o vídeo em cima e o chat em baixo, com a mesma altura e o conjunto centrado na vertical. As legendas ficam dentro da imagem do vídeo. Inclui adapters Twitch/YouTube/Kick e importação de arquivos sincronizados.
 
 O [guia da arquitetura e do clipping por plataforma](docs/guia-arquitetura-e-clipping.md) explica o fluxo end to end, os sinais de relevância e os pontos de extensão.

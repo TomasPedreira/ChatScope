@@ -20,7 +20,7 @@ from pipeline.video_renderer import FFmpegRenderer
 from pipeline.media_tools import run_media_command, resolve_ffmpeg_executable
 from pipeline.caption_service import CaptionService
 from pipeline.caption_models import TimedTranscript, SubtitleCue
-from pipeline.clip_layout import SideBySideLayout
+from pipeline.clip_layout import calculate_composition
 
 
 def timeline(provider="youtube", origin="source", messages=None):
@@ -36,14 +36,42 @@ def timeline(provider="youtube", origin="source", messages=None):
 
 
 class ChatContracts(unittest.TestCase):
+    def test_default_layout_stacks_video_above_equal_height_chat(self):
+        for canvas in [(1080, 1920), (1920, 1080), (1080, 1080)]:
+            for source in [(1920, 1080), (1080, 1920), (900, 3200)]:
+                layout = calculate_composition(canvas, source, ChatProfile())
+                self.assertEqual(layout.to_dict()["mode"], "stacked")
+                self.assertEqual(layout.video.height, layout.chat.height)
+                self.assertEqual(layout.video.width, layout.chat.width)
+                self.assertEqual(layout.video.x, layout.chat.x)
+                self.assertGreater(layout.chat.y, layout.video.y + layout.video.height)
+                self.assertLessEqual(
+                    abs(layout.video.x * 2 + layout.video.width - canvas[0]), 1
+                )
+                self.assertLessEqual(
+                    abs(
+                        layout.video.y + layout.chat.y + layout.chat.height - canvas[1]
+                    ),
+                    1,
+                )
+                self.assertLessEqual(layout.chat.y + layout.chat.height, canvas[1])
+                self.assertLess(
+                    abs(
+                        layout.video.width / layout.video.height - source[0] / source[1]
+                    ),
+                    0.02,
+                )
+
     def test_video_and_chat_share_height_and_are_centered(self):
         for canvas in [(1080, 1920), (1920, 1080), (1080, 1080)]:
             for source in [(1920, 1080), (1080, 1920), (900, 3200)]:
                 for side in ["left", "right"]:
-                    layout = SideBySideLayout.calculate(
+                    layout = calculate_composition(
                         canvas,
                         source,
-                        ChatProfile.from_dict({"position": side}),
+                        ChatProfile.from_dict(
+                            {"layout": "side_by_side", "position": side}
+                        ),
                     )
                     self.assertEqual(layout.video.height, layout.chat.height)
                     self.assertEqual(layout.video.y, layout.chat.y)
@@ -69,6 +97,7 @@ class ChatContracts(unittest.TestCase):
             {"offsetSeconds": float("nan")},
             {"maxMessages": True},
             {"position": "expression"},
+            {"layout": "invalid"},
             {"widthPercent": 100},
             {"messageSeconds": 0},
             {"enabled": "true"},
@@ -519,6 +548,9 @@ class ChatRendering(unittest.TestCase):
             self.assertGreater(samples[1], 0)
             self.assertEqual(samples[2], 0)
             video = metadata["composition"]["video"]
+            self.assertEqual(metadata["composition"]["mode"], "stacked")
+            self.assertEqual(video["height"], panel["height"])
+            self.assertGreater(panel["y"], video["y"] + video["height"])
             caption_pixels = white_pixels(
                 1.5,
                 video["x"],

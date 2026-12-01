@@ -124,8 +124,7 @@ export function createClipProductionView(getSessionSnapshot) {
             },
             chatProfile: $("render-chat").checked ? {
               enabled: true,
-              position: $("chat-position").value,
-              widthPercent: Number($("chat-width").value),
+              layout: "stacked",
               maxMessages: Number($("chat-count").value),
               messageSeconds: Number($("chat-seconds").value),
               offsetSeconds: Number($("chat-offset").value),
@@ -147,7 +146,7 @@ export function createClipProductionView(getSessionSnapshot) {
       .catch((error) => showToast(String(error))),
   );
   function updateChatControls() {
-    for (const id of ["chat-position", "chat-width", "chat-count", "chat-seconds",
+    for (const id of ["chat-count", "chat-seconds",
       "chat-offset", "chat-required", "chat-import", "chat-clear"]) {
       $(id).disabled = !$("render-chat").checked;
     }

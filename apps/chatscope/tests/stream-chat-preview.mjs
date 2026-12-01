@@ -48,7 +48,6 @@ try {
   await page.locator("#chat-settings summary").click();
   assert.equal(await page.locator("#chat-offset").isEnabled(), true);
   await page.locator("#chat-offset").fill("2.5");
-  await page.locator("#chat-width").fill("42");
   await page.locator("#chat-count").fill("4");
   await page.locator("#chat-required").uncheck();
   await page.locator("#chat-import").click();
@@ -62,7 +61,8 @@ try {
   await page.locator("#render-selection").click();
   const profile = await page.evaluate(() => window.chatCalls.find(call => call.name === "create_clips").args.renderProfile.chatProfile);
   assert.equal(profile.offsetSeconds, 2.5);
-  assert.equal(profile.widthPercent, 42);
+  assert.equal(profile.layout, "stacked");
+  assert.equal(await page.locator("#chat-position").count(), 0);
   assert.equal(profile.maxMessages, 4);
   assert.equal(profile.required, false);
   assert.equal(profile.archivePath, "C:\\clips\\chat.json");

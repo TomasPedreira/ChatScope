@@ -11,6 +11,7 @@ MAX_MESSAGES = 50000
 @dataclass(frozen=True)
 class ChatProfile:
     enabled: bool = False
+    layout: str = "stacked"
     position: str = "right"
     width_percent: int = 30
     max_messages: int = 6
@@ -23,6 +24,7 @@ class ChatProfile:
     def from_dict(cls, value):
         names = {
             "enabled": "enabled",
+            "layout": "layout",
             "position": "position",
             "widthPercent": "width_percent",
             "maxMessages": "max_messages",
@@ -36,6 +38,7 @@ class ChatProfile:
         profile = cls(**{names[key]: item for key, item in value.items()})
         if (
             type(profile.enabled) is not bool
+            or profile.layout not in ("stacked", "side_by_side")
             or type(profile.required) is not bool
             or profile.position not in ("left", "right")
             or type(profile.width_percent) is not int

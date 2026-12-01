@@ -68,10 +68,8 @@
         <label>Áudio <select id="caption-source-language" disabled><option value="auto">Detetar língua</option><option value="pt">Português</option><option value="en">English</option></select></label>
         <label title="PT → EN disponível. Português mantém fala PT; tradução EN → PT ainda não está ativa.">Saída <select id="caption-target-language" disabled><option value="en">English</option><option value="pt">Português (áudio PT)</option></select></label>
         <label>Estilo <select id="caption-style" disabled><option value="word_highlight">Palavra amarela</option><option value="plain">Simples</option></select></label>
-        <label title="Ativa antes de analisar um direto para recolher o chat com o vídeo."><input id="render-chat" type="checkbox"> Chat ao lado</label>
+        <label title="Ativa antes de analisar um direto para recolher o chat com o vídeo."><input id="render-chat" type="checkbox"> Chat em baixo</label>
         <details id="chat-settings"><summary>Configurar chat</summary><div class="render-controls">
-        <label>Chat <select id="chat-position" disabled><option value="right">À direita</option><option value="left">À esquerda</option></select></label>
-        <label>Largura % <input id="chat-width" type="number" value="30" min="20" max="60" disabled></label>
         <label>Mensagens <input id="chat-count" type="number" value="6" min="1" max="10" disabled></label>
         <label>Visíveis (s) <input id="chat-seconds" type="number" value="8" min="1" max="30" step="0.5" disabled></label>
         <label title="Valor positivo mostra mensagens mais tarde.">Atraso chat (s) <input id="chat-offset" type="number" value="0" min="-120" max="120" step="0.1" disabled></label>
@@ -79,7 +77,7 @@
         <button id="chat-import" type="button" disabled>Importar chat JSON</button>
         <button id="chat-clear" type="button" disabled>Remover arquivo</button>
         <span id="chat-archive" role="status">Chat da fonte</span>
-        </div><p>Vídeo e chat com a mesma altura, centrados juntos; legendas na parte inferior da imagem. Nos diretos, ativa Chat antes de analisar. Um atraso positivo mostra mensagens mais tarde.</p></details>
+        </div><p>Vídeo em cima e chat em baixo, com a mesma altura e o conjunto centrado na vertical. As legendas ficam na parte inferior da imagem do vídeo. Nos diretos, ativa Chat antes de analisar.</p></details>
         <label>Tema <input id="render-topic" value="geral" maxlength="48" pattern="[a-zA-Z0-9_-]+"></label>
         <button id="open-output" type="button">Pasta dos clips ↗</button>
       </div>

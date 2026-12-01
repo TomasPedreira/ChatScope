@@ -57,13 +57,13 @@ class FFmpegRenderer(Renderer):
         canvas_width, canvas_height = width, height
         composition = None
         if chat_overlay is not None:
-            from .clip_layout import SideBySideLayout
+            from .clip_layout import calculate_composition
             from .chat_models import ChatProfile
 
             chat_profile = chat_overlay["profile"]
             if not isinstance(chat_profile, ChatProfile):
                 chat_profile = ChatProfile.from_dict(chat_profile)
-            composition = SideBySideLayout.calculate(
+            composition = calculate_composition(
                 (width, height),
                 (source_metadata["width"], source_metadata["height"]),
                 chat_profile,

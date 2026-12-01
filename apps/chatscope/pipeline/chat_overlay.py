@@ -27,11 +27,11 @@ class ChatOverlayRenderer:
             profile = ChatProfile.from_dict(profile)
         width, height = canvas_size
         if panel_rect is None:
-            from .clip_layout import SideBySideLayout
+            from .clip_layout import calculate_composition
 
-            panel_rect = SideBySideLayout.calculate(canvas_size, (16, 9), profile).chat
+            panel_rect = calculate_composition(canvas_size, (16, 9), profile).chat
         panel_width = panel_rect.width
-        font_size = max(14, round(width * 0.021))
+        font_size = max(14, round(min(width * 0.032, panel_width * 0.07)))
         margin = max(6, round(panel_width * 0.04))
         panel_height = panel_rect.height - margin * 2
         characters = max(12, int((panel_width - margin * 2) / (font_size * 0.60)))
