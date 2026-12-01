@@ -93,6 +93,7 @@ class ChatContracts(unittest.TestCase):
 
     def test_profile_validation_and_defaults(self):
         self.assertFalse(ChatProfile.from_dict({}).enabled)
+        self.assertTrue(ChatProfile.from_dict({"enabled": True}).required)
         for value in (
             {"offsetSeconds": float("nan")},
             {"maxMessages": True},
@@ -146,13 +147,44 @@ class ChatContracts(unittest.TestCase):
                     {**source, "id": "other"}, 200, 205, folder, profile
                 )
             optional = ChatProfile.from_dict(
-                {"enabled": True, "archivePath": str(path)}
+                {"enabled": True, "required": False, "archivePath": str(path)}
             )
             result, metadata = ChatService().acquire(
                 {**source, "id": "other"}, 200, 205, folder, optional
             )
             self.assertIsNone(result)
             self.assertEqual(metadata["status"], "unavailable")
+
+    def test_renderer_rejects_missing_empty_or_partial_required_chat(self):
+        with TemporaryDirectory() as folder, patch(
+            "pipeline.video_renderer.probe_video",
+            return_value={"width": 640, "height": 360, "duration": 5, "audio": False},
+        ), patch("pipeline.video_renderer.run_media_command") as encode:
+            source, output = Path(folder) / "source.mp4", Path(folder) / "clip.mp4"
+            profile = {"chatProfile": {"enabled": True}}
+            with self.assertRaisesRegex(ValueError, "exige chat real"):
+                FFmpegRenderer().render(source, output, 0, 5, profile)
+            for status, messages in [
+                ("available", []),
+                ("partial", [ChatMessage("x", 1, "viewer", "real text")]),
+            ]:
+                chat = ChatTimeline("youtube", "video1", "source", messages, status)
+                with self.assertRaisesRegex(ValueError, "exige chat real"):
+                    FFmpegRenderer().render(
+                        source,
+                        output,
+                        0,
+                        5,
+                        profile,
+                        chat_overlay={
+                            "timeline": chat,
+                            "start": 0,
+                            "end": 5,
+                            "profile": {"enabled": True},
+                        },
+                    )
+            encode.assert_not_called()
+            self.assertFalse(output.exists())
 
     def test_overlay_offsets_warmup_and_ass_injection(self):
         with TemporaryDirectory() as folder:
@@ -507,6 +539,7 @@ class ChatRendering(unittest.TestCase):
                     "aspect": "9:16",
                     "captions": True,
                     "captionProfile": {"style": "plain", "sourceLanguage": "en"},
+                    "chatProfile": {"enabled": True},
                 },
                 chat_overlay={
                     "timeline": chat,

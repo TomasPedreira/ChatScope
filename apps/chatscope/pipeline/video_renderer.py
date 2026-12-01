@@ -38,6 +38,13 @@ class FFmpegRenderer(Renderer):
         chat_overlay=None,
     ):
         validate_render_profile(render_profile)
+        from .chat_models import ChatProfile
+
+        requested_chat = ChatProfile.from_dict(render_profile.get("chatProfile", {}))
+        if requested_chat.enabled and requested_chat.required and chat_overlay is None:
+            raise ValueError(
+                "O perfil exige chat real; não é possível entregar um clip sem chat."
+            )
         source_metadata = probe_video(source_path)
         if (
             not all(math.isfinite(t) for t in (clip_start_seconds, clip_end_seconds))
@@ -89,6 +96,17 @@ class FFmpegRenderer(Renderer):
                 (canvas_width, canvas_height),
                 panel_rect=composition.chat,
             )
+            if (
+                requested_chat.enabled
+                and requested_chat.required
+                and (
+                    not chat_metadata["messageCount"]
+                    or chat_metadata["timelineStatus"] != "available"
+                )
+            ):
+                raise ValueError(
+                    "O perfil exige chat real completo no intervalo do clip."
+                )
         caption_metadata = None
         if render_profile.get("captions"):
             from .caption_service import CaptionService

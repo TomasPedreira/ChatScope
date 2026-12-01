@@ -17,7 +17,7 @@ class ChatProfile:
     max_messages: int = 6
     message_seconds: float = 8.0
     offset_seconds: float = 0.0
-    required: bool = False
+    required: bool = True
     archive_path: str | None = None
 
     @classmethod

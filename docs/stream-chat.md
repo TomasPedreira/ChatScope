@@ -143,9 +143,23 @@ duração de visibilidade, atraso e, opcionalmente, um arquivo JSON.
 Os controlos de produção aplicam-se também a todos os candidatos selecionados.
 
 `required=true` impede entregar um clip quando o chat está indisponível, vazio
-ou marcado como parcial. A UI ativa essa política por defeito. Com `false`,
+ou marcado como parcial. A UI, a CLI e o worker ativam essa política por defeito.
+O renderer também rejeita um pedido obrigatório sem mensagens, mesmo quando é
+chamado diretamente. Com `false` escolhido explicitamente,
 um erro de chat permite produzir o vídeo, ficando o aviso no manifest. Não
 garante que o serviço tenha devolvido todas as mensagens possíveis.
+
+Quando o pedido inclui chat, manter `required=true`; não o desativar para
+contornar uma falha de aquisição. Uma fonte sem replay precisa de outro arquivo
+real identificado ou de clips da mesma emissão noutra plataforma com o seu
+próprio replay. Neste segundo caso, os clips Twitch públicos usam o offset do
+VOD original para vídeo e chat; a origem deve ficar explícita na galeria.
+Não assumir que dois arquivos de plataformas diferentes têm os mesmos tempos.
+
+Na galeria, o player deve usar `width: 100%`, `height: auto` e
+`max-height: none`, preservando o aspect ratio do MP4. Uma altura fixa no player
+pode encolher horizontalmente o conteúdo com `object-fit: contain`. Em mobile,
+o vídeo ocupa a largura do viewport; o padding pertence aos títulos e controlos.
 
 Limites: 1–10 mensagens visíveis; visibilidade 1–30 s;
 ajuste de sincronização ±120 s; até 50 000 mensagens por aquisição e arquivos
@@ -207,7 +221,7 @@ disponibilidade de todos os VODs ou streams.
 
 Validação registada em 2026-12-01:
 
-- 26 testes Rust, 46 Python e quatro suites headless da UI passaram.
+- 26 testes Rust, 47 Python e quatro suites headless da UI passaram.
 - A CLI nativa percorreu Rust → worker incorporado → arquivo de chat → FFmpeg
   e produziu um MP4 1080×1920 de 5 s; dimensões, duração e SHA-256 confirmados.
 - A composição real foi verificada por frames: chat sincronizado, painéis com

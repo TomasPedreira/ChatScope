@@ -238,7 +238,7 @@ impl Default for ChatProfile {
             max_messages: 6,
             message_seconds: 8.0,
             offset_seconds: 0.0,
-            required: false,
+            required: true,
             archive_path: None,
         }
     }
@@ -343,6 +343,9 @@ mod chat_profile_tests {
         profile.validate().unwrap();
         assert_eq!(profile.chat_profile.offset_seconds, -2.5);
         assert_eq!(profile.chat_profile.layout, "stacked");
+        let enabled: ChatProfile =
+            serde_json::from_value(serde_json::json!({"enabled":true})).unwrap();
+        assert!(enabled.required);
         assert_eq!(
             serde_json::to_value(profile).unwrap()["chatProfile"],
             value["chatProfile"]
