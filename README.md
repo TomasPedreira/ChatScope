@@ -28,7 +28,7 @@ ficam no perfil do Windows.
 
 A [arquitetura e convenções de naming](docs/architecture.md) descreve os módulos atuais e onde ficam os candidatos e MP4.
 
-O [chat original nos clips](docs/stream-chat.md) coloca o vídeo em cima e o painel oficial em baixo, com alturas iguais e o conjunto centrado na vertical. Só aceita gravação original ou captura do replay oficial; sem acesso, produz o clip sem chat. Não reconstrói o visual a partir de mensagens. Tradução e legendas geradas ficam desligadas por defeito.
+O [chat original nos clips](docs/stream-chat.md) coloca o vídeo em cima e o painel oficial em baixo, com alturas iguais e o conjunto centrado na vertical. Só aceita gravação original ou captura do replay oficial; sem acesso, produz o clip sem chat. Não reconstrói o visual a partir de mensagens. Todos os tipos de fonte usam legendas ligadas por defeito, com a palavra ativa a amarelo, dentro da imagem do vídeo. O idioma segue o perfil escolhido.
 
 A [seleção por threshold](docs/moment-selection.md) usa `mean + 1 × standard deviation` como política inicial ajustável. A quantidade resulta dos picos que passam o critério; não existe quota de oito clips.
 

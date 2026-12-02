@@ -254,7 +254,7 @@ class LocalProduction(unittest.TestCase):
                 folder / "captioned.mp4",
                 2,
                 7,
-                {"aspect": "1:1", "fit": "pad", "captions": True},
+                {"aspect": "1:1", "fit": "pad"},
             )
         self.assertAlmostEqual(info["duration"], 5, delta=0.15)
         captions = (folder / "captions.srt").read_text(encoding="utf-8")
@@ -276,6 +276,10 @@ class LocalProduction(unittest.TestCase):
         self.assertIn(
             r"{\1c&H48D5FF&}", (folder / "captions.ass").read_text(encoding="utf-8")
         )
+        ass = (folder / "captions.ass").read_text(encoding="utf-8")
+        self.assertIn("PlayResY: 606", ass)
+        outside = run_media_command([resolve_ffmpeg_executable(), "-v", "error", "-ss", "0.5", "-i", str(folder / "captioned.mp4"), "-vf", "crop=1080:180:0:900", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"])
+        self.assertFalse(any(value > 10 for value in outside), "Captions must remain inside the video image.")
 
 
 if __name__ == "__main__":

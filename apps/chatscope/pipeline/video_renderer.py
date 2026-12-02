@@ -79,6 +79,10 @@ class FFmpegRenderer(Renderer):
             )
             width, height = composition.video.width, composition.video.height
         fit = render_profile.get("fit", "pad")
+        if fit == "pad" and composition is None:
+            scale = min(canvas_width / source_metadata["width"], canvas_height / source_metadata["height"])
+            width = max(2, int(source_metadata["width"] * scale / 2) * 2)
+            height = max(2, int(source_metadata["height"] * scale / 2) * 2)
         if fit == "pad":
             filters = f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
         else:
@@ -111,7 +115,7 @@ class FFmpegRenderer(Renderer):
                     "O perfil exige chat real completo no intervalo do clip."
                 )
         caption_metadata = None
-        if render_profile.get("captions"):
+        if render_profile.get("captions", True):
             from .caption_service import CaptionService
 
             if source_metadata["audio"]:
@@ -122,7 +126,7 @@ class FFmpegRenderer(Renderer):
                     output_path.parent,
                     render_profile.get("captionProfile", {}),
                     canvas_size=(width, height),
-                    video_frame=composition is not None,
+                    video_frame=composition is not None or (width, height) != (canvas_width, canvas_height),
                 )
             else:
                 caption_metadata = {
@@ -144,6 +148,8 @@ class FFmpegRenderer(Renderer):
                 f",pad={canvas_width}:{canvas_height}:{video.x}:{video.y}:black"
                 f",drawbox=x={chat.x}:y={chat.y}:w={chat.width}:h={chat.height}:color=0x141820:t=fill"
             )
+        elif (width, height) != (canvas_width, canvas_height):
+            filters += f",pad={canvas_width}:{canvas_height}:(ow-iw)/2:(oh-ih)/2:black"
         extra_inputs = []
         if chat_metadata is not None:
             extra_inputs = ["-i", chat_metadata["layerPath"]]

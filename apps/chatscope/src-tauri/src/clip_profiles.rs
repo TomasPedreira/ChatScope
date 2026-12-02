@@ -180,6 +180,9 @@ mod tests {
 
     #[test]
     fn saved_render_profile_keeps_legacy_json_keys() {
+        let defaults = RenderProfile::default();
+        assert!(defaults.include_captions);
+        assert_eq!(defaults.caption_profile.style, "word_highlight");
         let saved = serde_json::json!({"aspect":"1:1","fit":"crop","captions":true});
         let profile: RenderProfile = serde_json::from_value(saved.clone()).unwrap();
         assert_eq!(profile.aspect_ratio, "1:1");
@@ -241,7 +244,7 @@ impl Default for RenderProfile {
         Self {
             aspect_ratio: "9:16".into(),
             framing_mode: "pad".into(),
-            include_captions: false,
+            include_captions: true,
             caption_profile: CaptionProfile::default(),
             chat_profile: ChatProfile::default(),
         }

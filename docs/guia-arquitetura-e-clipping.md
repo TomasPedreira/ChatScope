@@ -291,7 +291,7 @@ estado é atómica e tolera locks transitórios do Windows/OneDrive.
 | Perfil | Campos JSON e comportamento |
 | --- | --- |
 | `ClipProfile` | `duration`: 5–180 s; `beforePeak`: 0 até à duração; `detection`: política `mean_stddev` v1, multiplier 1.0 e contraste mínimo 0.02. Defaults de duração/contexto: 30 s e 20 s; sem quota de candidatos. |
-| `RenderProfile` | `aspect`: `9:16`, `16:9` ou `1:1`; `fit`: `pad` ou `crop`; `captions`: boolean. Defaults: vertical, pad e sem legendas. |
+| `RenderProfile` | `aspect`: `9:16`, `16:9` ou `1:1`; `fit`: `pad` ou `crop`; `captions`: boolean. Defaults: vertical, pad e legendas com palavra ativa a amarelo, para todas as fontes. |
 | `CaptionProfile` | `sourceLanguage`: auto/PT/EN na UI; `targetLanguage`: `en` ou `pt`; `model`: multilingual `small` por defeito; `style`: `word_highlight` ou `plain`. |
 
 `beforePeak` define o contexto antes do pico; o resto da duração fica depois.

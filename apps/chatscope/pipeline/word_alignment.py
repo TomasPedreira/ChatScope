@@ -76,13 +76,16 @@ def preserve_words(cue, aligned, offset_seconds):
 
 
 class WhisperWordAligner(WordAligner):
+    def __init__(self, model_loader=None):
+        self.model_loader = model_loader
+
     def align(self, audio_path, cues, source_language, task, model_name):
         from faster_whisper.audio import decode_audio, pad_or_trim
         from faster_whisper.tokenizer import Tokenizer
 
         if not cues:
             return []
-        model = load_whisper_model(model_name)
+        model = (self.model_loader or load_whisper_model)(model_name)
         tokenizer = Tokenizer(
             model.hf_tokenizer,
             model.model.is_multilingual,

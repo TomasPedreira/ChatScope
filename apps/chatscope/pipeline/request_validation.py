@@ -35,7 +35,7 @@ def validate_render_profile(profile):
         set(profile) - {"aspect", "fit", "captions", "captionProfile", "chatProfile"}
         or profile.get("aspect", "9:16") not in ("9:16", "16:9", "1:1")
         or profile.get("fit", "pad") not in ("pad", "crop")
-        or not isinstance(profile.get("captions", False), bool)
+        or not isinstance(profile.get("captions", True), bool)
     ):
         raise ValueError("Perfil de rendering inválido.")
     CaptionProfile.from_dict(profile.get("captionProfile", {}))

@@ -64,4 +64,5 @@ espectadores: um pico pode ser uma passagem interessante ou confusa. Os cortes
 continuam a precisar de revisão de contexto e desfecho.
 
 Sem chat original acessível, produzir o clip sem chat. Nunca usar mensagens
-reconstruídas como substituto visual. Legendas e tradução estão desligadas por defeito.
+reconstruídas como substituto visual. As legendas estão ligadas por defeito para
+todas as fontes, com a palavra ativa a amarelo; o idioma segue o perfil escolhido.

@@ -2,8 +2,8 @@
 
 Política escolhida: **chat original quando disponível; sem acesso, clip sem chat**.
 Vídeo em cima, chat em baixo, alturas iguais e conjunto centrado verticalmente.
-O vídeo mantém a largura do canvas. Nos clips portugueses, tradução e legendas
-geradas ficam desligadas por defeito, para trabalho futuro.
+O vídeo mantém a largura do canvas. Todos os clips, com ou sem chat e de qualquer
+plataforma, têm legendas por defeito com a palavra ativa a amarelo dentro da imagem.
 
 ## O que conta como original
 
@@ -88,7 +88,7 @@ comprime os pixels capturados. No Windows, cancelamento e timeout terminam a
   "renderProfile": {
     "aspect": "9:16",
     "fit": "pad",
-    "captions": false,
+    "captions": true,
     "chatProfile": {
       "enabled": true,
       "appearance": "native",

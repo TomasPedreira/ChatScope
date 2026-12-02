@@ -134,7 +134,7 @@ diferente de zero se a produção pedida ficar incompleta.
   "start": 0,
   "end": 120,
   "clipProfile": {"duration": 30, "beforePeak": 20, "detection": {"method":"mean_stddev", "version":1, "standardDeviationMultiplier":1.0, "minimumContrast":0.02}},
-  "renderProfile": {"aspect": "9:16", "fit": "pad", "captions": false},
+  "renderProfile": {"aspect": "9:16", "fit": "pad", "captions": true},
   "topic": "animacao",
   "produce": true,
   "output": "resultado.json"
