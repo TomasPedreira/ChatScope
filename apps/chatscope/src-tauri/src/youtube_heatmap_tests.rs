@@ -117,6 +117,7 @@ pub fn analyze_with_profile(
                 "unavailable"
             }
             .into(),
+            detection_report: crate::moment_detectors::detection_report(&heatmap, profile),
             heatmap,
             clip_candidates,
             extractor_version: info.extractor_version,

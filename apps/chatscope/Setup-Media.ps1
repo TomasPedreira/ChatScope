@@ -11,6 +11,19 @@ if ($LASTEXITCODE -ne 0) { throw 'A instalação das ferramentas de vídeo falho
 if ($Chat) {
     & $python -m pip install -r (Join-Path $PSScriptRoot 'requirements-chat.txt')
     if ($LASTEXITCODE -ne 0) { throw 'A instalação da aquisição de chat falhou.' }
+    if (!(Get-Command node -ErrorAction SilentlyContinue) -or !(Get-Command npm -ErrorAction SilentlyContinue)) {
+        throw 'A captura do painel original exige Node e npm.'
+    }
+    Push-Location $PSScriptRoot
+    try {
+        & npm install --omit=dev --ignore-scripts
+        if ($LASTEXITCODE -ne 0) { throw 'A instalação do browser de captura falhou.' }
+        $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+        if (!(Test-Path -LiteralPath $edge)) {
+            & npx --no-install playwright install chromium
+            if ($LASTEXITCODE -ne 0) { throw 'Não foi possível instalar o browser de captura.' }
+        }
+    } finally { Pop-Location }
 }
 if ($Captions) {
     & $python -m pip install -r (Join-Path $PSScriptRoot 'requirements-captions.txt')

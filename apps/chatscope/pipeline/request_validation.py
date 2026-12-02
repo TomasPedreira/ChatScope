@@ -6,20 +6,28 @@ from .chat_models import ChatProfile
 
 
 def validate_clip_profile(profile):
-    duration, before, count = (
-        profile[key] for key in ("duration", "beforePeak", "maxMoments")
-    )
+    duration, before = (profile[key] for key in ("duration", "beforePeak"))
+    count = profile.get("maxMoments")
     if (
         not all(
             isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-            for v in (duration, before, count)
+            for v in (duration, before)
         )
         or not 5 <= duration <= 180
         or not 0 <= before <= duration
-        or not isinstance(count, int)
-        or not 1 <= count <= 30
+        or (count is not None and (type(count) is not int or not 1 <= count <= 1000))
     ):
         raise ValueError("Perfil de clip inválido.")
+    detection = profile.get("detection", {})
+    if not isinstance(detection, dict) or set(detection) - {"method", "version", "standardDeviationMultiplier", "minimumContrast"}:
+        raise ValueError("Perfil de threshold inválido.")
+    multiplier = detection.get("standardDeviationMultiplier", 1.0)
+    contrast = detection.get("minimumContrast", 0.02)
+    if (detection.get("method", "mean_stddev") != "mean_stddev"
+        or type(detection.get("version", 1)) is not int or detection.get("version", 1) != 1
+        or any(type(value) not in (int, float) or not math.isfinite(value) for value in (multiplier, contrast))
+        or not 0 <= multiplier <= 4 or not 0 <= contrast <= 1):
+        raise ValueError("Perfil de threshold inválido.")
 
 
 def validate_render_profile(profile):

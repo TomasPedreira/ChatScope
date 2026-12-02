@@ -244,11 +244,11 @@ original. Sem áudio ou picos distintos, pode-se definir um corte manual.
 `HeatmapDetector` e `AudioEnergyDetector` partilham a seleção de picos:
 
 1. Ignorar sinal vazio ou quase plano: `max - min < 0.02`.
-2. Calcular `threshold = median + max((max - min) * 0.15, 0.05)`.
+2. Calcular `threshold = mean + k * standardDeviation`, com `k=1.0` inicial e valores ponderados pela duração. A política e estatísticas ficam em `detectionReport`.
 3. Agrupar plateaus de valores iguais e aceitar máximos locais acima do
    threshold e estritamente maiores que os vizinhos.
 4. Colocar o pico no meio do bin/plateau e criar uma janela com `ClipProfile`.
-5. Ordenar por intensidade, remover sobreposições e respeitar `maxMoments`.
+5. Ordenar por intensidade, remover sobreposições e devolver todos os picos elegíveis. Não há quantidade por defeito; `maxMoments` é apenas um limite explícito opcional de pedidos antigos/CLI.
 
 Para áudio, `audio_signals.py` decodifica mono a 8 kHz, calcula RMS em cada
 segundo, converte em dB e usa `clamp((dB + 60) / 60, 0, 1)`. É uma escala fixa,
@@ -290,7 +290,7 @@ estado é atómica e tolera locks transitórios do Windows/OneDrive.
 
 | Perfil | Campos JSON e comportamento |
 | --- | --- |
-| `ClipProfile` | `duration`: 5–180 s; `beforePeak`: 0 até à duração; `maxMoments`: 1–30. Defaults: 30 s, 20 s e 8. |
+| `ClipProfile` | `duration`: 5–180 s; `beforePeak`: 0 até à duração; `detection`: política `mean_stddev` v1, multiplier 1.0 e contraste mínimo 0.02. Defaults de duração/contexto: 30 s e 20 s; sem quota de candidatos. |
 | `RenderProfile` | `aspect`: `9:16`, `16:9` ou `1:1`; `fit`: `pad` ou `crop`; `captions`: boolean. Defaults: vertical, pad e sem legendas. |
 | `CaptionProfile` | `sourceLanguage`: auto/PT/EN na UI; `targetLanguage`: `en` ou `pt`; `model`: multilingual `small` por defeito; `style`: `word_highlight` ou `plain`. |
 
@@ -310,7 +310,7 @@ Exemplo de `pedido.json` para analisar e produzir clips em inglês de um interva
   "url": "https://www.youtube.com/watch?v=bsTxc6iwPb4",
   "start": 900,
   "end": 1500,
-  "clipProfile": {"duration": 60, "beforePeak": 40, "maxMoments": 3},
+  "clipProfile": {"duration": 60, "beforePeak": 40, "detection": {"method":"mean_stddev", "version":1, "standardDeviationMultiplier":1.0, "minimumContrast":0.02}},
   "renderProfile": {
     "aspect": "9:16",
     "fit": "pad",

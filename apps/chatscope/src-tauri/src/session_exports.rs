@@ -41,5 +41,5 @@ pub fn export_youtube_analysis(
     serde_json::json!({"schemaVersion":2,"provider":"youtube",
         "exportedAt":chrono::Utc::now().to_rfc3339(),"status":status,"source":source,
         "signal":analysis.signal,"points":analysis.points,"timeOrigin":analysis.time_origin,"availability":analysis.availability,"clipProfile":analysis.clip_profile,
-        "extractorVersion":analysis.extractor_version,"heatmap":analysis.heatmap,"moments":analysis.clip_candidates})
+        "detectionReport":analysis.detection_report,"extractorVersion":analysis.extractor_version,"heatmap":analysis.heatmap,"moments":analysis.clip_candidates})
 }

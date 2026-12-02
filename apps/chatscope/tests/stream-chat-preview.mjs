@@ -48,8 +48,8 @@ try {
   await page.locator("#chat-settings summary").click();
   assert.equal(await page.locator("#chat-offset").isEnabled(), true);
   await page.locator("#chat-offset").fill("2.5");
-  await page.locator("#chat-count").fill("4");
-  await page.locator("#chat-required").uncheck();
+  assert.equal(await page.locator("#chat-count").count(), 0);
+  assert.equal(await page.locator("#chat-required").count(), 0);
   await page.locator("#chat-import").click();
   assert.equal(await page.locator("#chat-archive").textContent(), "C:\\clips\\chat.json");
   await page.locator("#example-youtube").click();
@@ -63,7 +63,7 @@ try {
   assert.equal(profile.offsetSeconds, 2.5);
   assert.equal(profile.layout, "stacked");
   assert.equal(await page.locator("#chat-position").count(), 0);
-  assert.equal(profile.maxMessages, 4);
+  assert.equal(profile.appearance, "native");
   assert.equal(profile.required, false);
   assert.equal(profile.archivePath, "C:\\clips\\chat.json");
   await page.locator("#render-chat").uncheck();

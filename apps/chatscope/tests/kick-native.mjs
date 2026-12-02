@@ -37,7 +37,7 @@ try{
   assert(page);page.on('pageerror',e=>errors.push(e.message));await page.waitForFunction(()=>window.__TAURI__?.core);
   assert.equal(await page.evaluate(()=>window.__TAURI__.window.getCurrentWindow().isVisible()),false);
   await page.locator('#url').fill(url);await page.locator('#range-start').fill('10');await page.locator('#range-end').fill('20');
-  await page.locator('.clip-profile summary').click();await page.locator('#clip-duration').fill('5');await page.locator('#clip-before').fill('2');await page.locator('#clip-count').fill('2');await page.locator('.clip-profile summary').click();
+  await page.locator('.clip-profile summary').click();await page.locator('#clip-duration').fill('5');await page.locator('#clip-before').fill('2');await page.locator('#threshold-multiplier').fill('1');await page.locator('.clip-profile summary').click();
   assert.equal(await page.locator('#start').textContent(),'Analisar Kick');await page.locator('#start').click();
   const snapshot=await wait('get_snapshot',s=>s.status==='complete');
   assert.equal(snapshot.provider,'kick');assert.equal(snapshot.video.signal,'audio_energy');assert.equal(snapshot.video.timeOrigin,'source');

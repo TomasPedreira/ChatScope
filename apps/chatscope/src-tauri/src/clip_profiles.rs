@@ -8,7 +8,9 @@ pub struct ClipProfile {
     pub duration_seconds: f64,
     #[serde(rename = "beforePeak")]
     pub seconds_before_peak: f64,
-    pub max_moments: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_moments: Option<usize>,
+    pub detection: MomentDetectionProfile,
 }
 
 impl Default for ClipProfile {
@@ -16,8 +18,46 @@ impl Default for ClipProfile {
         Self {
             duration_seconds: 30.0,
             seconds_before_peak: 20.0,
-            max_moments: 8,
+            max_moments: None,
+            detection: MomentDetectionProfile::default(),
         }
+    }
+}
+
+/// A versioned quality rule, independent of clip length or a desired result count.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct MomentDetectionProfile {
+    pub method: String,
+    pub version: u8,
+    pub standard_deviation_multiplier: f64,
+    pub minimum_contrast: f64,
+}
+
+impl Default for MomentDetectionProfile {
+    fn default() -> Self {
+        Self {
+            method: "mean_stddev".into(),
+            version: 1,
+            standard_deviation_multiplier: 1.0,
+            minimum_contrast: 0.02,
+        }
+    }
+}
+
+impl MomentDetectionProfile {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.method != "mean_stddev" || self.version != 1 {
+            return Err("Política de threshold não suportada.".into());
+        }
+        if !self.standard_deviation_multiplier.is_finite()
+            || !(0.0..=4.0).contains(&self.standard_deviation_multiplier)
+            || !self.minimum_contrast.is_finite()
+            || !(0.0..=1.0).contains(&self.minimum_contrast)
+        {
+            return Err("Define o rigor do threshold entre 0 e 4 e contraste entre 0 e 1.".into());
+        }
+        Ok(())
     }
 }
 
@@ -40,9 +80,13 @@ impl ClipProfile {
                 "O contexto antes do pico deve ficar entre zero e a duração do clip.".into(),
             );
         }
-        if !(1..=30).contains(&self.max_moments) {
-            return Err("Escolhe entre 1 e 30 candidatos.".into());
+        if self
+            .max_moments
+            .is_some_and(|limit| !(1..=1000).contains(&limit))
+        {
+            return Err("O limite explícito deve ficar entre 1 e 1000 candidatos.".into());
         }
+        self.detection.validate()?;
         Ok(())
     }
 
@@ -69,7 +113,8 @@ mod tests {
         let profile = ClipProfile {
             duration_seconds: 60.0,
             seconds_before_peak: 40.0,
-            max_moments: 3,
+            max_moments: Some(3),
+            ..Default::default()
         };
         profile.validate().unwrap();
         let bounds = TimeRange {
@@ -107,11 +152,11 @@ mod tests {
                 ..Default::default()
             },
             ClipProfile {
-                max_moments: 0,
+                max_moments: Some(0),
                 ..Default::default()
             },
             ClipProfile {
-                max_moments: 31,
+                max_moments: Some(1001),
                 ..Default::default()
             },
         ] {
@@ -125,7 +170,12 @@ mod tests {
         let profile: ClipProfile = serde_json::from_value(saved.clone()).unwrap();
         assert_eq!(profile.duration_seconds, 45.0);
         assert_eq!(profile.seconds_before_peak, 15.0);
-        assert_eq!(serde_json::to_value(profile).unwrap(), saved);
+        assert_eq!(profile.max_moments, Some(3));
+        let updated = serde_json::to_value(profile).unwrap();
+        for key in ["duration", "beforePeak", "maxMoments"] {
+            assert_eq!(updated[key], saved[key]);
+        }
+        assert_eq!(updated["detection"]["method"], "mean_stddev");
     }
 
     #[test]
@@ -219,6 +269,11 @@ pub struct ChatProfile {
         skip_serializing_if = "is_default_chat_layout"
     )]
     pub layout: String,
+    #[serde(
+        default = "default_chat_appearance",
+        skip_serializing_if = "is_default_chat_appearance"
+    )]
+    pub appearance: String,
     pub position: String,
     pub width_percent: u32,
     pub max_messages: usize,
@@ -233,12 +288,13 @@ impl Default for ChatProfile {
         Self {
             enabled: false,
             layout: default_chat_layout(),
+            appearance: default_chat_appearance(),
             position: "right".into(),
             width_percent: 30,
             max_messages: 6,
             message_seconds: 8.0,
             offset_seconds: 0.0,
-            required: true,
+            required: false,
             archive_path: None,
         }
     }
@@ -251,6 +307,7 @@ impl ChatProfile {
 
     pub fn validate(&self) -> Result<(), String> {
         if !["stacked", "side_by_side"].contains(&self.layout.as_str())
+            || self.appearance != "native"
             || !["left", "right"].contains(&self.position.as_str())
             || !(20..=60).contains(&self.width_percent)
             || !(1..=10).contains(&self.max_messages)
@@ -271,6 +328,12 @@ impl ChatProfile {
 
 fn default_chat_layout() -> String {
     "stacked".into()
+}
+fn default_chat_appearance() -> String {
+    "native".into()
+}
+fn is_default_chat_appearance(value: &str) -> bool {
+    value == "native"
 }
 fn is_default_chat_layout(layout: &str) -> bool {
     layout == "stacked"
@@ -345,7 +408,7 @@ mod chat_profile_tests {
         assert_eq!(profile.chat_profile.layout, "stacked");
         let enabled: ChatProfile =
             serde_json::from_value(serde_json::json!({"enabled":true})).unwrap();
-        assert!(enabled.required);
+        assert!(!enabled.required);
         assert_eq!(
             serde_json::to_value(profile).unwrap()["chatProfile"],
             value["chatProfile"]
@@ -368,6 +431,7 @@ mod chat_profile_tests {
             serde_json::json!({"messageSeconds":0}),
             serde_json::json!({"position":"arbitrary"}),
             serde_json::json!({"layout":"invalid"}),
+            serde_json::json!({"appearance":"reconstructed"}),
             serde_json::json!({"archivePath":" "}),
         ] {
             let profile: ChatProfile = serde_json::from_value(value).unwrap();

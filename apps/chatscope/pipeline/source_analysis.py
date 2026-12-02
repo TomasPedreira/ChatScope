@@ -7,7 +7,7 @@ from .audio_signals import extract_audio_energy_signal
 from .media_tools import probe_video
 from .job_storage import write_json_atomically
 from .request_validation import validate_clip_profile, validate_heatmap_points
-from .chat_service import ChatAcquisition
+from .native_chat_capture import NativeChatAcquisition
 
 
 def analyze_media_request(request):
@@ -69,30 +69,34 @@ def analyze_media_request(request):
         chat_acquisition = None
         try:
             if is_live_recording and request.get("recordChat", False):
-                chat_acquisition = ChatAcquisition(
-                    {"url": request["url"], "id": str(extracted_metadata["id"])},
-                    provider_id,
-                    0,
-                    analysis_end_seconds,
-                    analysis_cache_folder,
-                    live=True,
-                ).start()
+                try:
+                    chat_acquisition = NativeChatAcquisition(
+                        {"url": request["url"], "id": str(extracted_metadata["id"]), "kind": f"{provider_id}_live", "duration": 0},
+                        provider_id, 0, analysis_end_seconds, analysis_cache_folder, live=True,
+                    ).start()
+                    chat_acquisition.wait_until_ready()
+                except Exception as error:
+                    if chat_acquisition is not None:
+                        chat_acquisition.close()
+                    chat_acquisition = None
+                    chat_status = {"status": "unavailable", "appearance": "native", "fallback": "without_chat", "detail": str(error)[:600]}
             local_master_path, master_source_offset_seconds = source_adapter.acquire(
                 analysis_start_seconds, analysis_end_seconds, analysis_cache_folder
             )
             if chat_acquisition is not None:
                 try:
-                    chat_timeline = chat_acquisition.finish(
+                    chat_recording = chat_acquisition.finish(
                         source_adapter.recording_started_at
                     )
                     local_chat_path = str(chat_acquisition.destination.resolve())
                     chat_status = {
-                        "status": chat_timeline.status,
-                        "detail": chat_timeline.detail,
-                        "messageCount": len(chat_timeline.messages),
+                        "status": "available",
+                        "appearance": "native",
+                        "captureOrigin": chat_recording.capture_origin,
+                        "detail": "Painel oficial gravado com o vídeo.",
                     }
                 except Exception as error:
-                    chat_status = {"status": "unavailable", "detail": str(error)[:600]}
+                    chat_status = {"status": "unavailable", "appearance": "native", "detail": str(error)[:600]}
         finally:
             if chat_acquisition is not None:
                 chat_acquisition.close()

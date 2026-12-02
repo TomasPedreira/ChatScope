@@ -17,7 +17,8 @@
       <details class="clip-profile"><summary id="clip-profile-summary">Perfil do clip · 30 s</summary><div class="profile-fields">
         <label>Duração pretendida <input id="clip-duration" type="number" min="5" max="180" step="1" value="30"> s</label>
         <label>Antes do pico <input id="clip-before" type="number" min="0" max="180" step="1" value="20"> s</label>
-        <label>Máx. candidatos <input id="clip-count" type="number" min="1" max="30" step="1" value="8"></label>
+        <label>Rigor do threshold <input id="threshold-multiplier" type="number" min="0" max="4" step="0.25" value="1"> σ acima da média</label>
+        <span>Quantidade automática: seleciona os picos que passam o threshold, sem preencher uma quota.</span>
         <label><input id="video-mode" type="checkbox"> Twitch: capturar vídeo e analisar áudio</label>
         <label>Captura de um direto <input id="capture-seconds" type="number" min="30" max="600" value="120"> s</label>
         <button id="local-source" type="button">Escolher vídeo local</button>
@@ -68,16 +69,14 @@
         <label>Áudio <select id="caption-source-language" disabled><option value="auto">Detetar língua</option><option value="pt">Português</option><option value="en">English</option></select></label>
         <label title="PT → EN disponível. Português mantém fala PT; tradução EN → PT ainda não está ativa.">Saída <select id="caption-target-language" disabled><option value="en">English</option><option value="pt">Português (áudio PT)</option></select></label>
         <label>Estilo <select id="caption-style" disabled><option value="word_highlight">Palavra amarela</option><option value="plain">Simples</option></select></label>
-        <label title="Ativa antes de analisar um direto para recolher o chat com o vídeo."><input id="render-chat" type="checkbox"> Chat em baixo</label>
+        <label title="Inclui o painel oficial quando acessível; se estiver indisponível, produz o clip sem chat."><input id="render-chat" type="checkbox"> Chat original em baixo, quando disponível</label>
         <details id="chat-settings"><summary>Configurar chat</summary><div class="render-controls">
-        <label>Mensagens <input id="chat-count" type="number" value="6" min="1" max="10" disabled></label>
-        <label>Visíveis (s) <input id="chat-seconds" type="number" value="8" min="1" max="30" step="0.5" disabled></label>
         <label title="Valor positivo mostra mensagens mais tarde.">Atraso chat (s) <input id="chat-offset" type="number" value="0" min="-120" max="120" step="0.1" disabled></label>
-        <label><input id="chat-required" type="checkbox" checked disabled> Exigir chat</label>
-        <button id="chat-import" type="button" disabled>Importar chat JSON</button>
+        <span>Sem acesso ao chat original: clip sem chat</span>
+        <button id="chat-import" type="button" disabled>Importar gravação original</button>
         <button id="chat-clear" type="button" disabled>Remover arquivo</button>
         <span id="chat-archive" role="status">Chat da fonte</span>
-        </div><p>Vídeo em cima e chat em baixo, com a mesma altura e o conjunto centrado na vertical. As legendas ficam na parte inferior da imagem do vídeo. Nos diretos, ativa Chat antes de analisar.</p></details>
+        </div><p>Vídeo em cima e painel oficial em baixo, com alturas iguais e o conjunto centrado. Ativa antes de gravar uma live. Nos VODs, é necessário um replay oficial acessível ou uma gravação original importada. Arquivos de mensagens e temas reconstruídos não são aceites.</p></details>
         <label>Tema <input id="render-topic" value="geral" maxlength="48" pattern="[a-zA-Z0-9_-]+"></label>
         <button id="open-output" type="button">Pasta dos clips ↗</button>
       </div>

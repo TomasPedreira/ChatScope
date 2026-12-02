@@ -45,6 +45,8 @@ class FFmpegRenderer(Renderer):
             raise ValueError(
                 "O perfil exige chat real; não é possível entregar um clip sem chat."
             )
+        if chat_overlay is not None and "recording" not in chat_overlay:
+            raise ValueError("Só é aceite a gravação original do painel de chat; a reconstrução está desativada.")
         source_metadata = probe_video(source_path)
         if (
             not all(math.isfinite(t) for t in (clip_start_seconds, clip_end_seconds))
@@ -85,22 +87,23 @@ class FFmpegRenderer(Renderer):
         output_path = Path(output_path).resolve()
         chat_metadata = None
         if chat_overlay is not None:
-            from .chat_overlay import ChatOverlayRenderer
+            from .native_chat_service import NativeChatLayerRenderer
 
-            chat_metadata = ChatOverlayRenderer().write(
-                chat_overlay["timeline"],
+            chat_metadata = NativeChatLayerRenderer().write(
+                chat_overlay["recording"],
                 chat_overlay["start"],
                 chat_overlay["end"],
                 output_path.parent,
-                chat_overlay["profile"],
-                (canvas_width, canvas_height),
-                panel_rect=composition.chat,
+                chat_profile,
+                composition.chat,
+                chat_overlay["source"],
+                chat_overlay.get("recordingStartedAt"),
             )
             if (
                 requested_chat.enabled
                 and requested_chat.required
                 and (
-                    not chat_metadata["messageCount"]
+                    chat_metadata["appearance"] != "native"
                     or chat_metadata["timelineStatus"] != "available"
                 )
             ):
@@ -141,8 +144,15 @@ class FFmpegRenderer(Renderer):
                 f",pad={canvas_width}:{canvas_height}:{video.x}:{video.y}:black"
                 f",drawbox=x={chat.x}:y={chat.y}:w={chat.width}:h={chat.height}:color=0x141820:t=fill"
             )
-        if chat_metadata is not None and chat_metadata["messageCount"]:
-            filters += ",ass=chat.ass"
+        extra_inputs = []
+        if chat_metadata is not None:
+            extra_inputs = ["-i", chat_metadata["layerPath"]]
+            filters = f"[0:v]{filters}[base];[base][1:v]overlay={composition.chat.x}:{composition.chat.y}:shortest=1:format=auto[composed]"
+            video_filters = ["-filter_complex_threads", "1", "-filter_complex", filters]
+            video_map = "[composed]"
+        else:
+            video_filters = ["-vf", filters]
+            video_map = "0:v:0"
         audio = (
             ["-af", "loudnorm=I=-16:TP=-2:LRA=7"] if source_metadata["audio"] else []
         )
@@ -158,12 +168,12 @@ class FFmpegRenderer(Renderer):
                 str(clip_start_seconds),
                 "-i",
                 str(Path(source_path).resolve()),
+                *extra_inputs,
                 "-t",
                 str(clip_end_seconds - clip_start_seconds),
-                "-vf",
-                filters,
+                *video_filters,
                 "-map",
-                "0:v:0",
+                video_map,
                 "-map",
                 "0:a:0?",
                 "-c:v",

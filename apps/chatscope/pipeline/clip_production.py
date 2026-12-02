@@ -10,7 +10,7 @@ from .job_storage import save_production_manifest, current_lisbon_date
 from .request_validation import validate_clip_profile, validate_render_profile
 from .review_index import build_review_index
 from .chat_models import ChatProfile
-from .chat_service import ChatService
+from .native_chat_service import NativeChatService
 
 
 def render_clip_batch(request):
@@ -22,8 +22,8 @@ def render_clip_batch(request):
     job_folder = output_root / current_lisbon_date() / "jobs" / request["id"]
     job_folder.mkdir(parents=True, exist_ok=False)
     clip_candidates = request["moments"]
-    if not 1 <= len(clip_candidates) <= 30:
-        raise ValueError("Escolhe entre 1 e 30 momentos.")
+    if not 1 <= len(clip_candidates) <= 1000:
+        raise ValueError("A fila deve ter entre 1 e 1000 intervalos; a quantidade detetada depende do threshold.")
     topic = request.get("topic", "geral")
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", topic):
         raise ValueError("O tema só pode conter letras, números, _ e -.")
@@ -35,6 +35,7 @@ def render_clip_batch(request):
         "source": request["source"],
         "clipProfile": request["clipProfile"],
         "renderProfile": render_profile,
+        "detectionReport": request.get("detectionReport"),
         "clips": [
             {"index": i, "moment": item, "status": "queued"}
             for i, item in enumerate(clip_candidates)
@@ -78,7 +79,7 @@ def render_clip_batch(request):
                         raise ValueError(
                             "O chat capturado não pertence à cache desta aplicação."
                         )
-                    chat_timeline, chat_metadata = ChatService().acquire(
+                    chat_recording, chat_metadata = NativeChatService().acquire(
                         {**bounds, "url": source_url},
                         clip_start_seconds,
                         clip_end_seconds,
@@ -89,9 +90,11 @@ def render_clip_batch(request):
                         recording_started_at=request.get("recordingStartedAt"),
                     )
                     clip["chat"] = chat_metadata
-                    if chat_timeline is not None:
+                    if chat_recording is not None:
                         chat_overlay = {
-                            "timeline": chat_timeline,
+                            "recording": chat_recording,
+                            "source": {**bounds, "url": source_url},
+                            "recordingStartedAt": request.get("recordingStartedAt"),
                             "profile": chat_profile,
                             "start": clip_start_seconds,
                             "end": clip_end_seconds,

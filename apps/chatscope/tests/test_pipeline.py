@@ -174,6 +174,8 @@ class LocalProduction(unittest.TestCase):
 
     def test_batch_preserves_success_when_another_clip_fails(self):
         root = self.folder / "production"
+        unavailable_chat = self.folder / "legacy-chat.json"
+        unavailable_chat.write_text('{"messages":[]}', encoding="utf-8")
         source = {
             "url": self.source.as_uri(),
             "id": "fixture",
@@ -197,7 +199,8 @@ class LocalProduction(unittest.TestCase):
             "root": str(root),
             "source": source,
             "clipProfile": self.profile,
-            "renderProfile": {"aspect": "9:16", "fit": "pad", "captions": False},
+            "renderProfile": {"aspect": "9:16", "fit": "pad", "captions": False,
+                              "chatProfile":{"enabled":True,"archivePath":str(unavailable_chat)}},
             "topic": "testes",
             "moments": [moment, {**moment, "start": 11, "end": 17}],
             "localMedia": str(self.source),
@@ -209,6 +212,8 @@ class LocalProduction(unittest.TestCase):
         self.assertEqual(ready["status"], "ready")
         self.assertEqual(error["status"], "error")
         self.assertTrue(Path(ready["path"]).is_file())
+        self.assertEqual(ready["chat"]["fallback"], "without_chat")
+        self.assertNotIn("composition", ready)
         self.assertEqual(len(ready["sha256"]), 64)
         self.assertEqual(
             json.loads((root / "current.json").read_text(encoding="utf-8"))["status"],

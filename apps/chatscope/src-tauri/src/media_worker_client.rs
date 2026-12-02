@@ -13,6 +13,26 @@ use tokio::io::AsyncWriteExt;
 fn prepare_worker_runtime(root: &Path) -> Result<PathBuf, String> {
     let files = [
         (
+            "native_chat_recording.py",
+            include_str!("../../pipeline/native_chat_recording.py"),
+        ),
+        (
+            "native_chat_targets.py",
+            include_str!("../../pipeline/native_chat_targets.py"),
+        ),
+        (
+            "native_chat_capture.py",
+            include_str!("../../pipeline/native_chat_capture.py"),
+        ),
+        (
+            "native_chat_service.py",
+            include_str!("../../pipeline/native_chat_service.py"),
+        ),
+        (
+            "native_chat_browser.cjs",
+            include_str!("../../pipeline/native_chat_browser.cjs"),
+        ),
+        (
             "clip_layout.py",
             include_str!("../../pipeline/clip_layout.py"),
         ),

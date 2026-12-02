@@ -151,8 +151,14 @@ pub(crate) async fn run_youtube_scope(args: &[String]) -> Result<(), String> {
                 v.parse::<usize>()
                     .map_err(|_| "Número de candidatos inválido.")
             })
-            .transpose()?
-            .unwrap_or(8),
+            .transpose()?,
+        detection: clip_profiles::MomentDetectionProfile {
+            standard_deviation_multiplier: option("--threshold-multiplier")
+                .map(|v| v.parse::<f64>().map_err(|_| "Rigor do threshold inválido."))
+                .transpose()?
+                .unwrap_or(1.0),
+            ..Default::default()
+        },
     };
     profile.validate()?;
     let prepared = source_providers::ProviderRegistry::default()

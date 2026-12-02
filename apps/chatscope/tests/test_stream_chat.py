@@ -21,6 +21,7 @@ from pipeline.media_tools import run_media_command, resolve_ffmpeg_executable
 from pipeline.caption_service import CaptionService
 from pipeline.caption_models import TimedTranscript, SubtitleCue
 from pipeline.clip_layout import calculate_composition
+from pipeline.native_chat_recording import NativeChatRecording, file_sha256
 
 
 def timeline(provider="youtube", origin="source", messages=None):
@@ -93,7 +94,7 @@ class ChatContracts(unittest.TestCase):
 
     def test_profile_validation_and_defaults(self):
         self.assertFalse(ChatProfile.from_dict({}).enabled)
-        self.assertTrue(ChatProfile.from_dict({"enabled": True}).required)
+        self.assertFalse(ChatProfile.from_dict({"enabled": True}).required)
         for value in (
             {"offsetSeconds": float("nan")},
             {"maxMessages": True},
@@ -146,9 +147,7 @@ class ChatContracts(unittest.TestCase):
                 ChatService().acquire(
                     {**source, "id": "other"}, 200, 205, folder, profile
                 )
-            optional = ChatProfile.from_dict(
-                {"enabled": True, "required": False, "archivePath": str(path)}
-            )
+            optional = ChatProfile(enabled=True, required=False, archive_path=str(path))
             result, metadata = ChatService().acquire(
                 {**source, "id": "other"}, 200, 205, folder, optional
             )
@@ -161,7 +160,7 @@ class ChatContracts(unittest.TestCase):
             return_value={"width": 640, "height": 360, "duration": 5, "audio": False},
         ), patch("pipeline.video_renderer.run_media_command") as encode:
             source, output = Path(folder) / "source.mp4", Path(folder) / "clip.mp4"
-            profile = {"chatProfile": {"enabled": True}}
+            profile = {"chatProfile": {"enabled": True, "required": True}}
             with self.assertRaisesRegex(ValueError, "exige chat real"):
                 FFmpegRenderer().render(source, output, 0, 5, profile)
             for status, messages in [
@@ -169,7 +168,7 @@ class ChatContracts(unittest.TestCase):
                 ("partial", [ChatMessage("x", 1, "viewer", "real text")]),
             ]:
                 chat = ChatTimeline("youtube", "video1", "source", messages, status)
-                with self.assertRaisesRegex(ValueError, "exige chat real"):
+                with self.assertRaisesRegex(ValueError, "gravação original"):
                     FFmpegRenderer().render(
                         source,
                         output,
@@ -516,6 +515,9 @@ class ChatRendering(unittest.TestCase):
                 ]
             )
             chat = timeline()
+            original_chat = Path(folder) / "original-chat.mp4"
+            run_media_command([ffmpeg,"-v","error","-f","lavfi","-i","color=c=black:s=640x360:r=10","-t","5","-vf","drawbox=x=20:y=30:w=240:h=40:color=white:t=fill:enable='between(t,1,2.5)'","-c:v","libx264","-threads","2",str(original_chat)])
+            recording = NativeChatRecording("youtube", "video1", "source", 200, 205, original_chat, file_sha256(original_chat), "external_recording", "https://www.youtube.com/watch?v=video1")
 
             class FixtureTranscriber:
                 def transcribe(self, audio, profile):
@@ -542,7 +544,8 @@ class ChatRendering(unittest.TestCase):
                     "chatProfile": {"enabled": True},
                 },
                 chat_overlay={
-                    "timeline": chat,
+                    "recording": recording,
+                    "source": {"kind": "youtube", "id": "video1"},
                     "start": 200,
                     "end": 205,
                     "profile": {"messageSeconds": 1.5},
@@ -593,7 +596,8 @@ class ChatRendering(unittest.TestCase):
             )
             self.assertGreater(caption_pixels, 0)
             self.assertEqual(white_pixels(1.5, 0, 0, 1080, 200), 0)
-            self.assertEqual(metadata["chat"]["messageCount"], 1)
+            self.assertEqual(metadata["chat"]["appearance"], "native")
+            self.assertTrue(metadata["chat"]["layerSha256"])
             self.assertEqual(metadata["captions"]["status"], "ready")
             self.assertEqual((metadata["width"], metadata["height"]), (1080, 1920))
 

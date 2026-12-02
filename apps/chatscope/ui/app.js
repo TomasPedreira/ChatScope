@@ -166,6 +166,10 @@ function renderVideoAnalysis(data) {
         : audio
           ? "Analisa os picos de áudio e revê os intervalos. Podes ajustar o corte e criar um MP4 local."
           : "Usa os picos de repetição para escolher intervalos a rever no vídeo original.";
+  const report = analysis?.detectionReport;
+  if (report) {
+    $("video-description").textContent += ` Threshold ${report.threshold.toFixed(3)} = média ${report.mean.toFixed(3)} + ${report.standardDeviationMultiplier} × standard deviation ${report.standardDeviation.toFixed(3)} · política v${report.version}. ${moments.length} momentos, sem quota.`;
+  }
   $("video-timeline-section").classList.toggle("hidden", !points.length);
   const empty = analysis && !moments.length;
   $("video-empty").classList.toggle("hidden", !empty);
@@ -445,7 +449,7 @@ function renderSessionSnapshot(data) {
     "example-youtube",
     "clip-duration",
     "clip-before",
-    "clip-count",
+    "threshold-multiplier",
     "video-mode",
     "capture-seconds",
     "local-source",
@@ -530,7 +534,11 @@ $("capture-form").addEventListener("submit", async (event) => {
   const clipProfile = {
     duration: Number($("clip-duration").value),
     beforePeak: Number($("clip-before").value),
-    maxMoments: Number($("clip-count").value),
+    detection: {
+      method: "mean_stddev", version: 1,
+      standardDeviationMultiplier: Number($("threshold-multiplier").value),
+      minimumContrast: 0.02,
+    },
   };
   if (
     !Number.isFinite(clipProfile.duration) ||
@@ -539,12 +547,12 @@ $("capture-form").addEventListener("submit", async (event) => {
     !Number.isFinite(clipProfile.beforePeak) ||
     clipProfile.beforePeak < 0 ||
     clipProfile.beforePeak > clipProfile.duration ||
-    !Number.isInteger(clipProfile.maxMoments) ||
-    clipProfile.maxMoments < 1 ||
-    clipProfile.maxMoments > 30
+    !Number.isFinite(clipProfile.detection.standardDeviationMultiplier) ||
+    clipProfile.detection.standardDeviationMultiplier < 0 ||
+    clipProfile.detection.standardDeviationMultiplier > 4
   ) {
     showToast(
-      "Define uma duração entre 5 e 180 s, contexto até à duração do clip e entre 1 e 30 candidatos.",
+      "Define uma duração entre 5 e 180 s, contexto até à duração do clip e rigor do threshold entre 0 e 4.",
     );
     return;
   }
@@ -619,7 +627,7 @@ $("example-live").addEventListener("click", () => {
   $("url").focus();
 });
 $("url").addEventListener("input", updateStartLabel);
-for (const id of ["clip-duration", "clip-before", "clip-count"])
+for (const id of ["clip-duration", "clip-before", "threshold-multiplier"])
   $(id).addEventListener("input", () => {
     $("clip-profile-summary").textContent =
       `Perfil do clip · ${$("clip-duration").value || "—"} s`;

@@ -34,7 +34,7 @@ flowchart TB
   usa `domain_models::VideoAnalysis`, independente da plataforma.
 - `domain_models.rs`: contratos `MediaSource`, `SignalPoint`, `ClipCandidate`, `VideoAnalysis`.
 - `moment_detectors.rs`: `ChatActivityDetector`, `HeatmapDetector`, `AudioEnergyDetector`.
-- `clip_profiles.rs`: `ClipProfile`, duração 5–180 s, contexto e máximo de candidatos.
+- `clip_profiles.rs`: `ClipProfile`, duração 5–180 s, contexto e política de threshold versionada.
 - `media_worker_client.rs` e `clip_production.rs`: protocolo JSON e lifecycle;
   `production_store.rs` mantém persistência e `clip_profiles.rs` os perfis.
 - `pipeline/media_sources.py`: `MediaSource` é uma ABC; adquire ficheiros locais e
@@ -115,7 +115,9 @@ trabalhos anteriores automaticamente.
 ## CLI e rotina
 
 O [chat opcional](stream-chat.md) é independente do detector de momentos.
-ChatProfile controla captura/importação, sincronização e apresentação.
+ChatProfile exige captura/importação do painel original e controla a sincronização.
+NativeChatRecording valida a identidade, o relógio e os hashes. Sem gravação
+original ou replay oficial acessível, produz o clip sem chat; não usa mensagens para reconstruir o visual.
 O vídeo fica em cima e o chat em baixo, com alturas iguais e o conjunto centrado na vertical;
 as legendas são compostas dentro da imagem antes de criar o canvas final.
 Nos diretos, ativar o chat antes de analisar para preservar a captura conjunta.
@@ -131,7 +133,7 @@ diferente de zero se a produção pedida ficar incompleta.
   "url": "https://www.youtube.com/watch?v=YE7VzlLtp-4",
   "start": 0,
   "end": 120,
-  "clipProfile": {"duration": 30, "beforePeak": 20, "maxMoments": 2},
+  "clipProfile": {"duration": 30, "beforePeak": 20, "detection": {"method":"mean_stddev", "version":1, "standardDeviationMultiplier":1.0, "minimumContrast":0.02}},
   "renderProfile": {"aspect": "9:16", "fit": "pad", "captions": false},
   "topic": "animacao",
   "produce": true,

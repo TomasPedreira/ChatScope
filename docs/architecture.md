@@ -71,10 +71,11 @@ recebe ficheiros locais e intervalos, sem conhecer a plataforma.
 
 ## Interface
 
-O [chat nos clips](stream-chat.md) acrescenta contratos e adapters de aquisição
-independentes, arquivos reutilizáveis e composição com vídeo em cima e chat em baixo. O renderer usa
-StackedLayout para centrar vídeo/chat com alturas iguais e compõe as legendas
-na imagem do vídeo antes das margens do canvas.
+O [chat original nos clips](stream-chat.md) usa NativeChatProviderRegistry para
+capturar pixels do painel oficial e NativeChatRecording para validar fonte,
+relógio e hashes. NativeChatLayerRenderer fornece a faixa de vídeo original.
+Sem captura original, bloqueia; arquivos de mensagens não produzem o visual.
+StackedLayout centra vídeo em cima e chat em baixo com alturas iguais.
 
 `ui/app.js` coordena a sessão, a seleção e as views de chat/vídeo. Os nomes
 genéricos são `renderVideoAnalysis`, `selectedVideoCandidate` e `isVideoAnalysis`.

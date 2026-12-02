@@ -48,6 +48,8 @@ pub struct ClipCandidate {
 pub struct VideoAnalysis {
     pub clip_profile: crate::clip_profiles::ClipProfile,
     pub availability: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detection_report: Option<crate::moment_detectors::DetectionReport>,
     #[serde(default)]
     pub heatmap: Vec<SignalPoint>,
     #[serde(default)]

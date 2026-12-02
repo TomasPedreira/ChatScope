@@ -17,7 +17,7 @@ export function createClipProductionView(getSessionSnapshot) {
         const capture = snapshot?.video?.chatStatus;
         if (capture) {
           $("chat-archive").textContent = "Chat: " + capture.status
-            + " (" + (capture.messageCount || 0) + ")"
+            + (capture.appearance === "native" ? " · painel original" : " · arquivo de mensagens, não uma gravação do painel")
             + (capture.detail ? " · " + capture.detail : "");
         } else if ($("render-chat").checked && snapshot?.source?.kind?.endsWith("_live")) {
           $("chat-archive").textContent = "Este bloco não tem captura de chat. Importa um arquivo ou analisa um novo bloco.";
@@ -80,8 +80,15 @@ export function createClipProductionView(getSessionSnapshot) {
             ),
           );
           if (clip.chat) {
-            row.append(createTextElement("span", "", "Chat: " + clip.chat.status
-              + " (" + (clip.chat.messageCount || 0) + ")"
+            const originLabels = { official_live: "gravação da live", official_replay: "captura do replay oficial", external_recording: "gravação importada" };
+            const presentation = clip.chat.fallback === "without_chat"
+              ? "Sem chat · painel original indisponível"
+              : clip.chat.appearance === "native"
+              ? "Chat original · " + (originLabels[clip.chat.captureOrigin] || clip.chat.status)
+              : clip.status === "ready" && clip.chat.messageCount > 0
+                ? "Chat reconstruído · arquivo antigo"
+                : "Chat: " + clip.chat.status;
+            row.append(createTextElement("span", "", presentation
               + (clip.chat.detail ? " · " + clip.chat.detail : "")));
           }
           if (clip.status === "ready") {
@@ -125,10 +132,9 @@ export function createClipProductionView(getSessionSnapshot) {
             chatProfile: $("render-chat").checked ? {
               enabled: true,
               layout: "stacked",
-              maxMessages: Number($("chat-count").value),
-              messageSeconds: Number($("chat-seconds").value),
+              appearance: "native",
               offsetSeconds: Number($("chat-offset").value),
-              required: $("chat-required").checked,
+              required: false,
               archivePath: chatArchivePath,
             } : undefined,
           },
@@ -146,8 +152,7 @@ export function createClipProductionView(getSessionSnapshot) {
       .catch((error) => showToast(String(error))),
   );
   function updateChatControls() {
-    for (const id of ["chat-count", "chat-seconds",
-      "chat-offset", "chat-required", "chat-import", "chat-clear"]) {
+    for (const id of ["chat-offset", "chat-import", "chat-clear"]) {
       $(id).disabled = !$("render-chat").checked;
     }
   }

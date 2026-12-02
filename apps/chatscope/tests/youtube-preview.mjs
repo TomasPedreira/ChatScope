@@ -52,13 +52,13 @@ try {
   await page.locator('.clip-profile summary').click();
   await page.locator('#clip-duration').fill('60');
   await page.locator('#clip-before').fill('40');
-  await page.locator('#clip-count').fill('4');
+  await page.locator('#threshold-multiplier').fill('1.5');
   await page.locator('#start').click();
   await page.locator('#video-panel').waitFor({state:'visible'});
   assert.equal(await page.locator('#twitch-panel').isVisible(),false);
   assert.equal(await page.locator('.video-bin').count(),100);
   assert.equal(await page.locator('.highlight').count(),1);
-  assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,maxMoments:4});
+  assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,detection:{method:'mean_stddev',version:1,standardDeviationMultiplier:1.5,minimumContrast:0.02}});
   await page.locator('.clip-profile summary').click();
   assert.equal(await page.locator('#source-title img').count(),0,'Untrusted metadata is text');
   assert.equal(await page.evaluate(()=>window.injected),undefined);

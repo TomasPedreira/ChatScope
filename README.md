@@ -28,6 +28,8 @@ ficam no perfil do Windows.
 
 A [arquitetura e convenções de naming](docs/architecture.md) descreve os módulos atuais e onde ficam os candidatos e MP4.
 
-O [chat nos clips](docs/stream-chat.md) coloca o vídeo em cima e o chat em baixo, com a mesma altura e o conjunto centrado na vertical. As legendas ficam dentro da imagem do vídeo. Inclui adapters Twitch/YouTube/Kick e importação de arquivos sincronizados.
+O [chat original nos clips](docs/stream-chat.md) coloca o vídeo em cima e o painel oficial em baixo, com alturas iguais e o conjunto centrado na vertical. Só aceita gravação original ou captura do replay oficial; sem acesso, produz o clip sem chat. Não reconstrói o visual a partir de mensagens. Tradução e legendas geradas ficam desligadas por defeito.
+
+A [seleção por threshold](docs/moment-selection.md) usa `mean + 1 × standard deviation` como política inicial ajustável. A quantidade resulta dos picos que passam o critério; não existe quota de oito clips.
 
 O [guia da arquitetura e do clipping por plataforma](docs/guia-arquitetura-e-clipping.md) explica o fluxo end to end, os sinais de relevância e os pontos de extensão.

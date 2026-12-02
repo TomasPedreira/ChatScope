@@ -56,7 +56,7 @@ try{
   await page.locator('.clip-profile summary').click();
   await page.locator('#clip-duration').fill('60');
   await page.locator('#clip-before').fill('40');
-  await page.locator('#clip-count').fill('3');
+  await page.locator('#threshold-multiplier').fill('1');
   await page.locator('.clip-profile summary').click();
   await page.locator('#start').click();
   const snapshot=await waitSnapshot(page,state=>['complete','error'].includes(state.status));
@@ -67,7 +67,9 @@ try{
   assert(snapshot.moments.length>0);
   assert.equal(snapshot.clipProfile.duration,60);
   assert.equal(snapshot.clipProfile.beforePeak,40);
-  assert(snapshot.moments.length<=3);
+  assert.equal(snapshot.clipProfile.maxMoments, undefined);
+  assert.equal(snapshot.clipProfile.detection.standardDeviationMultiplier, 1);
+  assert(snapshot.moments.every(moment=>moment.strength+1e-12>=snapshot.youtube.detectionReport.threshold));
   assert(snapshot.moments.every(moment=>Math.abs(moment.end-moment.start-60)<0.001));
   assert.equal(snapshot.total,0);
   assert.equal(snapshot.canExport,true);

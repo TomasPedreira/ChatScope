@@ -12,12 +12,13 @@ MAX_MESSAGES = 50000
 class ChatProfile:
     enabled: bool = False
     layout: str = "stacked"
+    appearance: str = "native"
     position: str = "right"
     width_percent: int = 30
     max_messages: int = 6
     message_seconds: float = 8.0
     offset_seconds: float = 0.0
-    required: bool = True
+    required: bool = False
     archive_path: str | None = None
 
     @classmethod
@@ -25,6 +26,7 @@ class ChatProfile:
         names = {
             "enabled": "enabled",
             "layout": "layout",
+            "appearance": "appearance",
             "position": "position",
             "widthPercent": "width_percent",
             "maxMessages": "max_messages",
@@ -38,6 +40,7 @@ class ChatProfile:
         profile = cls(**{names[key]: item for key, item in value.items()})
         if (
             type(profile.enabled) is not bool
+            or profile.appearance != "native"
             or profile.layout not in ("stacked", "side_by_side")
             or type(profile.required) is not bool
             or profile.position not in ("left", "right")

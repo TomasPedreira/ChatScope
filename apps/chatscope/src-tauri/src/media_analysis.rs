@@ -60,5 +60,7 @@ pub async fn analyze_media_source_in(
         "youtube_heatmap" => HeatmapDetector.detect(&analysis.points, bounds, profile),
         _ => return Err("O adapter devolveu um tipo de sinal não suportado.".into()),
     };
+    analysis.detection_report =
+        crate::moment_detectors::detection_report(&analysis.points, profile);
     Ok((source, analysis))
 }

@@ -114,7 +114,7 @@ pub fn build_render_job_request(
         "Este direto não tem um master. Usa o modo Vídeo/áudio para capturar e criar MP4.",
     )?;
     if clip_candidates.is_empty()
-        || clip_candidates.len() > 30
+        || clip_candidates.len() > 1000
         || clip_candidates.iter().any(|m| {
             !m.start.is_finite()
                 || !m.end.is_finite()
@@ -124,13 +124,16 @@ pub fn build_render_job_request(
                 || m.end - m.start > 180.001
         })
     {
-        return Err("Seleciona entre 1 e 30 intervalos válidos, com até 180 segundos.".into());
+        return Err(
+            "Seleciona intervalos válidos com até 180 segundos (fila técnica até 1000).".into(),
+        );
     }
     let mut source = source.clone();
     source.end = Some(end);
     Ok(
         json!({"action":"render","id":generate_job_id(),"root":daily_output_root(),"source":source,"moments":clip_candidates,
         "clipProfile":clip_profile,"renderProfile":render_profile,"topic":topic,
+        "detectionReport":analysis.and_then(|a|a.detection_report.clone()),
         "localMedia":analysis.and_then(|a|a.local_media.clone()),"mediaOrigin":analysis.map_or(0.0,|a|a.master_source_offset_seconds),
         "localChat":analysis.and_then(|a|a.local_chat.clone()),
         "recordingStartedAt":analysis.and_then(|a|a.recording_started_at)}),
