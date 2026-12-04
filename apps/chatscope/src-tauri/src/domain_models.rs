@@ -40,6 +40,8 @@ pub struct ClipCandidate {
     pub strength: f64,
     pub signal: String,
     pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scoring: Option<serde_json::Value>,
 }
 
 /// Platform-neutral evidence plus the private local master needed for live cuts.
@@ -56,6 +58,8 @@ pub struct VideoAnalysis {
     pub points: Vec<SignalPoint>,
     #[serde(default)]
     pub signal: String,
+    #[serde(default)]
+    pub evidence: serde_json::Value,
     #[serde(default)]
     pub time_origin: String,
     #[serde(rename = "moments")]

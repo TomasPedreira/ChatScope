@@ -36,6 +36,9 @@ def render_clip_batch(request):
         "clipProfile": request["clipProfile"],
         "renderProfile": render_profile,
         "detectionReport": request.get("detectionReport"),
+        "analysisEvidence": request.get("analysisEvidence"),
+        "analysisCandidates": request.get("analysisCandidates"),
+        "recordingStartedAt": request.get("recordingStartedAt"),
         "clips": [
             {"index": i, "moment": item, "status": "queued"}
             for i, item in enumerate(clip_candidates)

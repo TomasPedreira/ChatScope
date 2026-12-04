@@ -21,6 +21,29 @@ def validate_clip_profile(profile):
     detection = profile.get("detection", {})
     if not isinstance(detection, dict) or set(detection) - {"method", "version", "standardDeviationMultiplier", "minimumContrast"}:
         raise ValueError("Perfil de threshold inválido.")
+
+    fusion = profile.get("fusion", {})
+    boundaries = profile.get("boundaries", {})
+    if not isinstance(fusion, dict) or not isinstance(boundaries, dict):
+        raise ValueError("Perfil de análise inválido.")
+    for key in ("enabled", "transcript", "chat", "audio"):
+        if key in fusion and type(fusion[key]) is not bool:
+            raise ValueError("Opção de signal fusion inválida.")
+    weights = fusion.get("weights", {"heatmap": .35, "chat": .25, "transcript": .30, "audio": .10})
+    if not isinstance(weights, dict) or not weights or set(weights)-{"heatmap", "audio", "chat", "transcript"} or any(type(v) not in (int,float) or not math.isfinite(v) or not 0 <= v <= 1 for v in weights.values()) or sum(weights.values()) <= 0:
+        raise ValueError("Pesos de signal fusion inválidos.")
+    if fusion.get("transcriptModel", "small") not in ("tiny", "base", "small", "medium", "large-v3"):
+        raise ValueError("Modelo de análise inválido.")
+    minimum_score, lag, maximum_lag = fusion.get("minimumScore", .35), fusion.get("chatLagSeconds"), fusion.get("maximumChatLagSeconds", 15)
+    if type(minimum_score) not in (int,float) or not math.isfinite(minimum_score) or not 0 <= minimum_score <= 1 or type(maximum_lag) is not int or not 0 <= maximum_lag <= 30 or (lag is not None and (type(lag) not in (int,float) or not math.isfinite(lag) or not 0 <= lag <= 30)):
+        raise ValueError("Score ou atraso do chat inválido.")
+    minimum, maximum = boundaries.get("minimumSeconds",5), boundaries.get("maximumSeconds",90)
+    if any(type(v) not in (int,float) or not math.isfinite(v) for v in (minimum,maximum)) or not 5 <= minimum <= maximum <= 180 or boundaries.get("mode","adaptive") not in ("adaptive","fixed"):
+        raise ValueError("Limites adaptativos inválidos.")
+    for key, default, upper in (("contextSeconds",8,60),("reactionSeconds",2,15),("eventGapSeconds",2.5,15)):
+        value=boundaries.get(key,default)
+        if type(value) not in (int,float) or not math.isfinite(value) or not (0.1 if key=="eventGapSeconds" else 0) <= value <= upper:
+            raise ValueError("Contexto adaptativo inválido.")
     multiplier = detection.get("standardDeviationMultiplier", 1.0)
     contrast = detection.get("minimumContrast", 0.02)
     if (detection.get("method", "mean_stddev") != "mean_stddev"

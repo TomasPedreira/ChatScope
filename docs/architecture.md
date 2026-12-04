@@ -4,6 +4,10 @@ A desktop app usa HTML/JavaScript e Tauri IPC para falar com Rust. Rust coordena
 a análise, os detectors e a produção. Um worker Python local integra yt-dlp,
 FFmpeg e, opcionalmente, Whisper. A CLI usa os mesmos serviços do desktop.
 
+A [seleção multimodal](signal-fusion.md) acrescenta transcrições e chat como
+evidências, calibração por sinal, atraso do chat e duração adaptativa. O feedback
+humano é persistido separadamente da produção, com métricas sobre intervalos anotados.
+
 ## Rust: responsabilidades explícitas
 
 ```text
@@ -17,6 +21,7 @@ apps/chatscope/src-tauri/src/
   analysis_session.rs        AnalysisSession em memória e SessionSnapshot
   domain_models.rs           MediaSource, SourceInput, SignalPoint, ClipCandidate
   clip_profiles.rs           ClipProfile, RenderProfile e TimeRange
+  signal_fusion.rs           calibração, event segmentation, ClipScore e seleção
   source_providers.rs        SourceProvider e ProviderRegistry
   kick_provider.rs           validação/routing específico Kick
   twitch_chat.rs             transportes e sinais específicos Twitch

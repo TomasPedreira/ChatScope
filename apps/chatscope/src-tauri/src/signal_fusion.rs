@@ -1,0 +1,840 @@
+//! Explainable signal calibration, chat lag estimation and content-aware clip boundaries.
+use crate::{
+    clip_profiles::{ClipProfile, TimeRange},
+    domain_models::{ClipCandidate, SignalPoint, VideoAnalysis},
+    moment_detectors::detection_report,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct FusionProfile {
+    pub enabled: bool,
+    pub transcript: bool,
+    pub chat: bool,
+    pub audio: bool,
+    pub transcript_model: String,
+    pub weights: BTreeMap<String, f64>,
+    pub minimum_score: f64,
+    pub chat_lag_seconds: Option<f64>,
+    pub maximum_chat_lag_seconds: u32,
+}
+impl Default for FusionProfile {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            transcript: true,
+            chat: true,
+            audio: true,
+            transcript_model: "small".into(),
+            weights: [
+                ("heatmap".into(), 0.35),
+                ("chat".into(), 0.25),
+                ("transcript".into(), 0.30),
+                ("audio".into(), 0.10),
+            ]
+            .into(),
+            minimum_score: 0.35,
+            chat_lag_seconds: None,
+            maximum_chat_lag_seconds: 15,
+        }
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct BoundaryProfile {
+    pub mode: String,
+    pub minimum_seconds: f64,
+    pub maximum_seconds: f64,
+    pub context_seconds: f64,
+    pub reaction_seconds: f64,
+    pub event_gap_seconds: f64,
+}
+impl Default for BoundaryProfile {
+    fn default() -> Self {
+        Self {
+            mode: "adaptive".into(),
+            minimum_seconds: 5.0,
+            maximum_seconds: 90.0,
+            context_seconds: 8.0,
+            reaction_seconds: 2.0,
+            event_gap_seconds: 2.5,
+        }
+    }
+}
+pub fn validate_profiles(
+    fusion: &FusionProfile,
+    boundaries: &BoundaryProfile,
+) -> Result<(), String> {
+    if !fusion.minimum_score.is_finite()
+        || !(0.0..=1.0).contains(&fusion.minimum_score)
+        || fusion.maximum_chat_lag_seconds > 30
+        || fusion
+            .chat_lag_seconds
+            .is_some_and(|v| !v.is_finite() || !(0.0..=30.0).contains(&v))
+        || !["tiny", "base", "small", "medium", "large-v3"]
+            .contains(&fusion.transcript_model.as_str())
+        || fusion.weights.is_empty()
+        || fusion.weights.iter().any(|(k, v)| {
+            !["heatmap", "audio", "chat", "transcript"].contains(&k.as_str())
+                || !v.is_finite()
+                || !(0.0..=1.0).contains(v)
+        })
+        || fusion.weights.values().sum::<f64>() <= 0.0
+    {
+        return Err("Perfil de signal fusion inválido.".into());
+    }
+    if !["adaptive", "fixed"].contains(&boundaries.mode.as_str())
+        || [
+            boundaries.minimum_seconds,
+            boundaries.maximum_seconds,
+            boundaries.context_seconds,
+            boundaries.reaction_seconds,
+            boundaries.event_gap_seconds,
+        ]
+        .iter()
+        .any(|v| !v.is_finite())
+        || !(5.0..=180.0).contains(&boundaries.minimum_seconds)
+        || !(boundaries.minimum_seconds..=180.0).contains(&boundaries.maximum_seconds)
+        || !(0.0..=60.0).contains(&boundaries.context_seconds)
+        || !(0.0..=15.0).contains(&boundaries.reaction_seconds)
+        || !(0.1..=15.0).contains(&boundaries.event_gap_seconds)
+    {
+        return Err("Limites adaptativos inválidos.".into());
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Track {
+    name: String,
+    points: Vec<SignalPoint>,
+    #[serde(default = "one")]
+    quality: f64,
+}
+fn one() -> f64 {
+    1.0
+}
+#[derive(Clone, Debug, Deserialize)]
+struct Cue {
+    start: f64,
+    end: f64,
+    text: String,
+}
+#[derive(Clone)]
+struct CalibratedTrack {
+    name: String,
+    points: Vec<SignalPoint>,
+    mean: f64,
+    deviation: f64,
+    quality: f64,
+    contrast: f64,
+}
+impl CalibratedTrack {
+    fn new(track: Track, profile: &ClipProfile) -> Option<Self> {
+        let report = detection_report(&track.points, profile)?;
+        if !report.eligible || !track.quality.is_finite() || !(0.0..=1.0).contains(&track.quality) {
+            return None;
+        }
+        Some(Self {
+            name: track.name,
+            points: track.points,
+            mean: report.mean,
+            deviation: report.standard_deviation,
+            contrast: report.contrast,
+            quality: track.quality,
+        })
+    }
+    fn calibrate(&self, value: f64) -> f64 {
+        let total: f64 = self.points.iter().map(|p| p.end_time - p.start_time).sum();
+        let below: f64 = self
+            .points
+            .iter()
+            .filter(|p| p.value < value - 1e-12)
+            .map(|p| p.end_time - p.start_time)
+            .sum();
+        let equal: f64 = self
+            .points
+            .iter()
+            .filter(|p| (p.value - value).abs() < 1e-12)
+            .map(|p| p.end_time - p.start_time)
+            .sum();
+        let percentile = (below + equal * 0.5) / total;
+        let prominence = ((value - self.mean) / (3.0 * self.deviation)).clamp(0.0, 1.0);
+        (0.6 * ((percentile - 0.5) * 2.0).max(0.0) + 0.4 * prominence).clamp(0.0, 1.0)
+    }
+    fn score(&self, start: f64, end: f64) -> Option<(f64, f64, f64)> {
+        let in_window: Vec<_> = self
+            .points
+            .iter()
+            .filter(|p| p.end_time > start && p.start_time < end)
+            .collect();
+        if in_window.is_empty() {
+            return None;
+        }
+        let raw = in_window.iter().map(|p| p.value).fold(0.0, f64::max);
+        let covered: f64 = in_window
+            .iter()
+            .map(|p| p.end_time.min(end) - p.start_time.max(start))
+            .sum();
+        Some((
+            raw,
+            self.calibrate(raw),
+            (covered / (end - start)).clamp(0.0, 1.0),
+        ))
+    }
+}
+fn correlation(a: &[f64], b: &[f64]) -> f64 {
+    if a.len() < 3 || a.len() != b.len() {
+        return 0.0;
+    }
+    let ma = a.iter().sum::<f64>() / a.len() as f64;
+    let mb = b.iter().sum::<f64>() / b.len() as f64;
+    let covariance: f64 = a.iter().zip(b).map(|(x, y)| (x - ma) * (y - mb)).sum();
+    let va: f64 = a.iter().map(|x| (x - ma).powi(2)).sum();
+    let vb: f64 = b.iter().map(|x| (x - mb).powi(2)).sum();
+    if va * vb < 1e-12 {
+        0.0
+    } else {
+        covariance / (va * vb).sqrt()
+    }
+}
+fn lag_report(tracks: &mut [Track], bounds: TimeRange, profile: &FusionProfile) -> Value {
+    let mut report = json!({"seconds":0.0,"method":"insufficient_evidence","correlation":null,"appliedTo":"detection_only"});
+    let mut selected = profile.chat_lag_seconds;
+    if selected.is_some() {
+        report["method"] = json!("manual");
+    } else if let (Some(audio), Some(chat)) = (
+        tracks.iter().find(|t| t.name == "audio"),
+        tracks.iter().find(|t| t.name == "chat"),
+    ) {
+        let length = (bounds.end - bounds.start).ceil().min(36000.0) as usize;
+        let sample = |track: &Track| -> Vec<f64> {
+            let mut values = vec![0.0_f64; length];
+            for point in &track.points {
+                let left = (point.start_time - bounds.start).floor().max(0.0) as usize;
+                let right = ((point.end_time - bounds.start).ceil().max(0.0) as usize).min(length);
+                for value in values.iter_mut().take(right).skip(left) {
+                    *value = value.max(point.value);
+                }
+            }
+            values
+        };
+        let a = sample(audio);
+        let b = sample(chat);
+        let event_count = |values: &[f64]| {
+            if values.is_empty() {
+                return 0;
+            }
+            let mean = values.iter().sum::<f64>() / values.len() as f64;
+            let deviation = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>()
+                / values.len() as f64)
+                .sqrt();
+            let threshold = mean + 0.5 * deviation;
+            values
+                .iter()
+                .enumerate()
+                .filter(|(i, value)| **value > threshold && (*i == 0 || values[i - 1] <= threshold))
+                .count()
+        };
+        let events = event_count(&a).min(event_count(&b));
+        report["independentEvents"] = json!(events);
+        if events >= 3 {
+            let mut correlations: Vec<_> = (0..=profile.maximum_chat_lag_seconds as usize)
+                .filter(|lag| length > *lag + 10)
+                .map(|lag| (lag, correlation(&a[..length - lag], &b[lag..])))
+                .collect();
+            correlations.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+            if let Some(&(lag, corr)) = correlations.first() {
+                let alternate = correlations
+                    .iter()
+                    .filter(|(other, _)| other.abs_diff(lag) > 1)
+                    .map(|(_, c)| *c)
+                    .fold(-1.0, f64::max);
+                report["correlation"] = json!(corr);
+                report["margin"] = json!(corr - alternate);
+                if corr >= 0.35 && corr - alternate >= 0.08 {
+                    selected = Some(lag as f64);
+                    report["method"] = json!("cross_correlation");
+                } else {
+                    report["method"] = json!("ambiguous_no_shift");
+                }
+            }
+        }
+    }
+    if let Some(lag) = selected {
+        report["seconds"] = json!(lag);
+        for track in tracks.iter_mut().filter(|t| t.name == "chat") {
+            for point in &mut track.points {
+                point.start_time = (point.start_time - lag).max(bounds.start);
+                point.end_time = (point.end_time - lag).min(bounds.end);
+            }
+            track.points.retain(|p| p.end_time > p.start_time);
+        }
+    }
+    report
+}
+fn complete(text: &str) -> bool {
+    text.trim_end().ends_with(['.', '!', '?', '…'])
+}
+
+/// Transcript discourse units keep question/answer context, split independent events at pauses.
+fn transcript_events(cues: &[Cue], profile: &ClipProfile) -> Vec<(f64, f64)> {
+    let mut events = vec![];
+    let mut start = 0;
+    for i in 0..cues.len() {
+        let next = cues.get(i + 1);
+        let question = cues[i].text.trim_end().ends_with('?');
+        let followed_by_reaction = next.is_some_and(|n| {
+            n.start - cues[i].end < profile.boundaries.event_gap_seconds
+                && crate::twitch_chat::is_reaction(&n.text)
+        });
+        let boundary = next
+            .is_none_or(|n| n.start - cues[i].end >= profile.boundaries.event_gap_seconds)
+            || (complete(&cues[i].text)
+                && !question
+                && !followed_by_reaction
+                && cues[i].end - cues[start].start >= profile.boundaries.minimum_seconds)
+            || next.is_some_and(|n| {
+                n.end - cues[start].start
+                    > profile.boundaries.maximum_seconds - profile.boundaries.reaction_seconds
+            });
+        if boundary {
+            events.push((cues[start].start, cues[i].end));
+            start = i + 1;
+        }
+    }
+    events
+}
+fn segment(
+    peak: f64,
+    cues: &[Cue],
+    events: &[(f64, f64)],
+    tracks: &[CalibratedTrack],
+    bounds: TimeRange,
+    profile: &ClipProfile,
+) -> (f64, f64, Value) {
+    let b = &profile.boundaries;
+    if b.mode == "fixed" {
+        let w = profile.window(peak, bounds);
+        return (
+            w.start,
+            w.end,
+            json!({"method":"fixed_explicit","boundaryQuality":null}),
+        );
+    }
+    let event = events
+        .iter()
+        .filter(|(s, e)| peak >= *s - b.context_seconds && peak <= *e + b.reaction_seconds)
+        .min_by(|a, b| {
+            let distance = |(s, e): &&(f64, f64)| {
+                if peak < *s {
+                    *s - peak
+                } else if peak > *e {
+                    peak - *e
+                } else {
+                    0.0
+                }
+            };
+            distance(a).total_cmp(&distance(b))
+        });
+    let (mut start, mut end, method) = if let Some((s, e)) = event {
+        (*s - 0.25, *e + b.reaction_seconds, "transcript_boundaries")
+    } else {
+        let audio = tracks
+            .iter()
+            .find(|t| t.name == "audio")
+            .or_else(|| tracks.iter().find(|t| t.name == "chat"));
+        let mut s = (peak - b.context_seconds).max(bounds.start);
+        let mut e = (peak + b.reaction_seconds + 2.0).min(bounds.end);
+        if let Some(audio) = audio {
+            if let Some(p) = audio
+                .points
+                .iter()
+                .filter(|p| p.end_time <= peak && p.end_time >= s && p.value < audio.mean)
+                .max_by(|a, b| a.end_time.total_cmp(&b.end_time))
+            {
+                s = p.end_time;
+            }
+            if let Some(p) = audio
+                .points
+                .iter()
+                .filter(|p| {
+                    p.start_time > peak
+                        && p.start_time <= peak + b.maximum_seconds / 2.0
+                        && p.value < audio.mean
+                })
+                .min_by(|a, b| a.start_time.total_cmp(&b.start_time))
+            {
+                e = p.start_time + b.reaction_seconds;
+            }
+        }
+        (s, e, "acoustic_boundaries_low_confidence")
+    };
+    start = start.max(bounds.start);
+    end = end.min(bounds.end);
+    start = start.min(peak);
+    end = end.max((peak + 0.1).min(bounds.end));
+    if end - start > b.maximum_seconds {
+        start = (peak - b.context_seconds)
+            .max(start)
+            .min((end - b.maximum_seconds).max(start));
+        end = (start + b.maximum_seconds).min(bounds.end);
+    }
+    let minimum = b.minimum_seconds.min(bounds.end - bounds.start);
+    if end - start < minimum {
+        start = (start - (minimum - (end - start)) / 2.0).max(bounds.start);
+        end = (start + minimum).min(bounds.end);
+        start = (end - minimum).max(bounds.start);
+    }
+    let overlapping: Vec<_> = cues
+        .iter()
+        .filter(|c| c.end > start && c.start < end)
+        .collect();
+    let speech: f64 = overlapping
+        .iter()
+        .map(|c| c.end.min(end) - c.start.max(start))
+        .sum();
+    let whole = overlapping
+        .iter()
+        .all(|c| c.start >= start - 0.05 && c.end <= end + 0.05);
+    let payoff = overlapping.last().is_some_and(|c| complete(&c.text));
+    let event_count = events
+        .iter()
+        .filter(|(s, e)| *s < end && *e > start)
+        .count();
+    let has_text = !overlapping.is_empty();
+    let boundary_quality = if has_text {
+        0.4 * if whole { 1.0 } else { 0.4 }
+            + 0.35 * if payoff { 1.0 } else { 0.4 }
+            + 0.25 / (event_count.max(1) as f64)
+    } else {
+        0.4
+    };
+    (
+        start,
+        end,
+        json!({"method":method,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Heuristic boundary quality; non-speech is reported, not automatically treated as dead time."}),
+    )
+}
+
+pub fn rank(
+    analysis: &mut VideoAnalysis,
+    bounds: TimeRange,
+    profile: &ClipProfile,
+) -> Result<(), String> {
+    if !profile.fusion.enabled {
+        return Ok(());
+    }
+    let mut tracks: Vec<Track> = serde_json::from_value(
+        analysis
+            .evidence
+            .get("tracks")
+            .cloned()
+            .unwrap_or(json!([])),
+    )
+    .map_err(|e| format!("Sinais inválidos: {e}"))?;
+    let allowed = ["heatmap", "audio", "chat", "transcript"];
+    let mut names = std::collections::HashSet::new();
+    if tracks.len() > 4
+        || tracks.iter().any(|t| {
+            !allowed.contains(&t.name.as_str())
+                || t.points.len() > 36000
+                || !names.insert(&t.name)
+                || !t.quality.is_finite()
+                || !(0.0..=1.0).contains(&t.quality)
+                || t.points.iter().enumerate().any(|(i, p)| {
+                    p.start_time < bounds.start - 0.01
+                        || p.end_time > bounds.end + 0.01
+                        || (i > 0 && p.start_time < t.points[i - 1].end_time - 0.001)
+                })
+        })
+    {
+        return Err("Demasiados sinais ou amostras.".into());
+    }
+    if tracks.is_empty() {
+        tracks.push(Track {
+            name: if analysis.signal == "youtube_heatmap" {
+                "heatmap"
+            } else {
+                "audio"
+            }
+            .into(),
+            points: analysis.points.clone(),
+            quality: 1.0,
+        });
+    }
+    let lag = lag_report(&mut tracks, bounds, &profile.fusion);
+    let cues: Vec<Cue> = serde_json::from_value(
+        analysis
+            .evidence
+            .get("transcript")
+            .and_then(|v| v.get("segments"))
+            .cloned()
+            .unwrap_or(json!([])),
+    )
+    .map_err(|e| format!("Transcrição inválida: {e}"))?;
+    if cues.len() > 20000
+        || cues.iter().enumerate().any(|(i, c)| {
+            !c.start.is_finite()
+                || !c.end.is_finite()
+                || c.start < bounds.start - 0.01
+                || c.end > bounds.end + 0.01
+                || c.end <= c.start
+                || c.text.len() > 10000
+                || (i > 0 && c.start < cues[i - 1].start)
+        })
+    {
+        return Err("Timeline da transcrição inválida.".into());
+    }
+    let tracks: Vec<_> = tracks
+        .into_iter()
+        .filter_map(|t| CalibratedTrack::new(t, profile))
+        .collect();
+    let events = transcript_events(&cues, profile);
+    let mut anchors = vec![];
+    for track in &tracks {
+        let threshold =
+            track.mean + profile.detection.standard_deviation_multiplier * track.deviation;
+        for (i, p) in track.points.iter().enumerate() {
+            if p.value >= threshold
+                && i.checked_sub(1)
+                    .is_none_or(|j| p.value > track.points[j].value)
+                && track.points.get(i + 1).is_none_or(|n| p.value >= n.value)
+            {
+                anchors.push((p.start_time + p.end_time) / 2.0);
+            }
+        }
+    }
+    // Text can propose candidates independently from loudness or audience peaks.
+    for (start, end) in &events {
+        if tracks
+            .iter()
+            .find(|t| t.name == "transcript")
+            .and_then(|t| t.score(*start, *end))
+            .is_some_and(|(raw, _, _)| raw >= 0.55)
+        {
+            anchors.push((start + end) / 2.0);
+        }
+    }
+    anchors.sort_by(f64::total_cmp);
+    anchors.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    let expected: f64 = profile.fusion.weights.values().sum();
+    let mut candidates = vec![];
+    for peak in anchors {
+        if peak < bounds.start || peak >= bounds.end {
+            continue;
+        }
+        let (start, end, boundaries) = segment(peak, &cues, &events, &tracks, bounds, profile);
+        let mut numerator = 0.0;
+        let mut denominator = 0.0;
+        let mut scores = serde_json::Map::new();
+        for track in &tracks {
+            let Some((raw, calibrated, coverage)) = track.score(start, end) else {
+                continue;
+            };
+            let weight = *profile.fusion.weights.get(&track.name).unwrap_or(&0.0);
+            let effective = weight * track.quality * coverage;
+            numerator += effective * calibrated;
+            denominator += effective;
+            scores.insert(track.name.clone(),json!({"raw":raw,"calibrated":calibrated,"quality":track.quality,"coverage":coverage,"weight":weight,"effectiveWeight":effective}));
+        }
+        if denominator <= 0.0 {
+            continue;
+        }
+        let interest = numerator / denominator;
+        let boundary_quality = boundaries["boundaryQuality"].as_f64().unwrap_or(0.5);
+        let score = (interest * (0.85 + 0.15 * boundary_quality)).clamp(0.0, 1.0);
+        if score < profile.fusion.minimum_score {
+            continue;
+        }
+        let names = scores.keys().cloned().collect::<Vec<_>>().join(", ");
+        candidates.push(ClipCandidate{start,end,peak,strength:score,signal:"signal_fusion".into(),reason:format!("ClipScore {:.0}/100 · {names} · {:.1}s",score*100.0,end-start),scoring:Some(json!({"version":1,"clipScore":score*100.0,"interestScore":interest,"evidenceCoverage":(denominator/expected).clamp(0.0,1.0),"signalScores":scores,"boundaries":boundaries,"chatLag":lag,"probability":false}))});
+    }
+    candidates.sort_by(|a, b| {
+        b.strength
+            .total_cmp(&a.strength)
+            .then(a.start.total_cmp(&b.start))
+    });
+    let mut selected: Vec<ClipCandidate> = vec![];
+    for candidate in candidates {
+        if selected.iter().all(|c| {
+            let overlap = (candidate.end.min(c.end) - candidate.start.max(c.start)).max(0.0);
+            overlap / (candidate.end - candidate.start).min(c.end - c.start) < 0.6
+        }) {
+            selected.push(candidate);
+        }
+        if profile
+            .max_moments
+            .is_some_and(|limit| selected.len() >= limit)
+        {
+            break;
+        }
+    }
+    analysis.clip_candidates = selected;
+    analysis.evidence["fusionReport"] = json!({"version":1,"calibration":"duration_weighted_percentile_and_prominence_v1","minimumScore":profile.fusion.minimum_score,"weights":profile.fusion.weights,"chatLag":lag,"tracks":tracks.iter().map(|t|json!({"name":t.name,"mean":t.mean,"standardDeviation":t.deviation,"contrast":t.contrast,"quality":t.quality,"sampleCount":t.points.len()})).collect::<Vec<_>>(),"candidateCount":analysis.clip_candidates.len(),"boundaryMode":profile.boundaries.mode});
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn points(length: usize, spikes: &[(usize, usize, f64)]) -> Vec<SignalPoint> {
+        (0..length)
+            .map(|i| SignalPoint {
+                start_time: i as f64,
+                end_time: (i + 1) as f64,
+                value: spikes
+                    .iter()
+                    .find(|(s, e, _)| i >= *s && i < *e)
+                    .map_or(0.0, |(_, _, v)| *v),
+            })
+            .collect()
+    }
+    fn analysis(tracks: Value, cues: Value, profile: &ClipProfile) -> VideoAnalysis {
+        serde_json::from_value(json!({"clipProfile":profile,"availability":"available","heatmap":[],"points":[],"signal":"audio_energy","timeOrigin":"source","moments":[],"extractorVersion":"fixture","evidence":{"tracks":tracks,"transcript":{"segments":cues}}})).unwrap()
+    }
+    #[test]
+    fn same_raw_value_is_calibrated_against_each_signal_distribution() {
+        let profile = ClipProfile::default();
+        let low = CalibratedTrack::new(
+            Track {
+                name: "audio".into(),
+                points: points(100, &[(0, 99, 0.1), (99, 100, 0.8)]),
+                quality: 1.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        let high = CalibratedTrack::new(
+            Track {
+                name: "heatmap".into(),
+                points: points(100, &[(0, 50, 0.8), (50, 100, 0.95)]),
+                quality: 1.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(low.calibrate(0.8) > high.calibrate(0.8) + 0.4);
+    }
+    #[test]
+    fn separates_two_complete_events_in_a_minute_into_short_different_clips() {
+        let mut profile = ClipProfile::default();
+        profile.duration_seconds = 60.0;
+        let cues = json!([{"start":6,"end":10,"text":"Why did you do that?"},{"start":10,"end":18,"text":"Because I did not see it!"},{"start":39,"end":43,"text":"What did he say?"},{"start":43,"end":48,"text":"He said it was free!"}]);
+        let tracks = json!([{"name":"audio","quality":0.9,"points":points(60,&[(10,12,0.9),(44,46,0.8)])},{"name":"transcript","quality":0.9,"points":points(60,&[(6,18,0.8),(39,48,0.85)])}]);
+        let mut value = analysis(tracks, cues, &profile);
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert_eq!(value.clip_candidates.len(), 2);
+        assert!(value.clip_candidates.iter().all(|c| c.end - c.start < 25.0));
+        assert!(
+            value
+                .clip_candidates
+                .iter()
+                .any(|c| c.start <= 6.0 && c.end >= 18.0)
+        );
+        assert!(
+            value
+                .clip_candidates
+                .iter()
+                .any(|c| c.start <= 39.0 && c.end >= 48.0)
+        );
+    }
+    #[test]
+    fn unavailable_signals_renormalize_without_zero_votes_or_fake_confidence() {
+        let profile = ClipProfile::default();
+        let mut value = analysis(
+            json!([{"name":"heatmap","quality":0.9,"points":points(60,&[(20,23,0.9)])}]),
+            json!([]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(!value.clip_candidates.is_empty());
+        let scoring = value.clip_candidates[0].scoring.as_ref().unwrap();
+        assert_eq!(scoring["signalScores"].as_object().unwrap().len(), 1);
+        assert!(scoring["evidenceCoverage"].as_f64().unwrap() < 0.5);
+        assert_eq!(scoring["probability"], false);
+    }
+    #[test]
+    fn flat_signals_never_fill_a_clip_quota() {
+        let profile = ClipProfile::default();
+        let mut value = analysis(
+            json!([{"name":"audio","quality":1,"points":points(60,&[(0,60,0.8)])}]),
+            json!([]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(value.clip_candidates.is_empty());
+    }
+    #[test]
+    fn chat_lag_is_estimated_with_independent_events_and_not_for_flat_activity() {
+        let profile = FusionProfile::default();
+        let mut tracks = vec![
+            Track {
+                name: "audio".into(),
+                points: points(70, &[(10, 12, 0.9), (27, 29, 0.7), (49, 51, 1.0)]),
+                quality: 1.0,
+            },
+            Track {
+                name: "chat".into(),
+                points: points(70, &[(14, 16, 0.9), (31, 33, 0.7), (53, 55, 1.0)]),
+                quality: 1.0,
+            },
+        ];
+        let report = lag_report(
+            &mut tracks,
+            TimeRange {
+                start: 0.0,
+                end: 70.0,
+            },
+            &profile,
+        );
+        assert_eq!(report["seconds"], 4.0);
+        assert_eq!(report["method"], "cross_correlation");
+        assert_eq!(
+            tracks[1]
+                .points
+                .iter()
+                .find(|p| p.value > 0.5)
+                .unwrap()
+                .start_time,
+            10.0
+        );
+        let mut flat = vec![
+            Track {
+                name: "audio".into(),
+                points: points(70, &[(0, 70, 0.5)]),
+                quality: 1.0,
+            },
+            Track {
+                name: "chat".into(),
+                points: points(70, &[(0, 70, 0.5)]),
+                quality: 1.0,
+            },
+        ];
+        let report = lag_report(
+            &mut flat,
+            TimeRange {
+                start: 0.0,
+                end: 70.0,
+            },
+            &profile,
+        );
+        assert_eq!(report["seconds"], 0.0);
+        assert_ne!(report["method"], "cross_correlation");
+    }
+    #[test]
+    fn fixed_mode_and_invalid_policies_remain_explicit() {
+        let mut profile = ClipProfile::default();
+        profile.boundaries.mode = "fixed".into();
+        let mut value = analysis(
+            json!([{"name":"audio","quality":1,"points":points(60,&[(25,27,0.9)])}]),
+            json!([]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(
+            (value.clip_candidates[0].end - value.clip_candidates[0].start - 30.0).abs() < 0.001
+        );
+        profile.fusion.weights.insert("audio".into(), f64::NAN);
+        assert!(profile.validate().is_err());
+    }
+
+    #[test]
+    fn adjacent_independent_events_survive_small_context_overlaps() {
+        let profile = ClipProfile::default();
+        let mut value = analysis(
+            json!([{"name":"audio","quality":0.9,"points":points(40,&[(10,12,0.9),(24,26,0.85)])},{"name":"transcript","quality":0.9,"points":points(40,&[(6,16,0.8),(18,28,0.85)])}]),
+            json!([{"start":6,"end":10,"text":"Why did that happen?"},{"start":10,"end":16,"text":"Because he had no idea!"},{"start":18,"end":22,"text":"What was the price?"},{"start":22,"end":28,"text":"He said it was free!"}]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 40.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert_eq!(value.clip_candidates.len(), 2);
+    }
+
+    #[test]
+    fn one_burst_is_not_enough_to_calibrate_lag_and_duplicates_are_rejected() {
+        let profile = ClipProfile::default();
+        let mut tracks = vec![
+            Track {
+                name: "audio".into(),
+                points: points(60, &[(10, 20, 0.9)]),
+                quality: 1.0,
+            },
+            Track {
+                name: "chat".into(),
+                points: points(60, &[(14, 24, 0.9)]),
+                quality: 1.0,
+            },
+        ];
+        let report = lag_report(
+            &mut tracks,
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile.fusion,
+        );
+        assert_eq!(report["seconds"], 0.0);
+        assert_eq!(report["method"], "insufficient_evidence");
+        let mut value = analysis(
+            json!([{"name":"audio","quality":1,"points":points(60,&[(10,20,0.9)])},{"name":"audio","quality":1,"points":points(60,&[(10,20,0.9)])}]),
+            json!([]),
+            &profile,
+        );
+        assert!(
+            rank(
+                &mut value,
+                TimeRange {
+                    start: 0.0,
+                    end: 60.0
+                },
+                &profile
+            )
+            .is_err()
+        );
+    }
+}

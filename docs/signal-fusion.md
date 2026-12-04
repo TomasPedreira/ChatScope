@@ -1,0 +1,97 @@
+# Signal fusion, adaptive clipping and human review
+
+The production pipeline proposes reviewable candidates. Scores are heuristic rankings, not probabilities of quality or virality. Collection failures are recorded as unavailable evidence and do not become zero votes. No paid model API is used.
+
+```mermaid
+flowchart TD
+  S[SourceProvider] --> P[Python evidence providers]
+  P --> H[Heatmap]
+  P --> A[Audio energy]
+  P --> C[YouTube / Twitch / Kick chat messages]
+  P --> T[Public YouTube captions / local Whisper]
+  H --> R[Rust calibration and candidate anchors]
+  A --> R
+  C --> R
+  T --> R
+  R --> E[Transcript event segmentation / acoustic boundaries]
+  E --> F[ClipScore and evidence coverage]
+  F --> Q[Duplicate suppression]
+  Q --> O[MP4 and manifest]
+  O --> U[Human approval / rejection / missed moments]
+  U --> D[Local SQLite review history and evaluation]
+```
+
+## Acquisition
+
+`TranscriptService` prefers public original-language YouTube captions, manual before automatic. Its second provider uses an already cached faster-whisper model with `task=transcribe`. Analysis never translates text or implicitly downloads models. Text is collected once: native captions and Whisper are alternative providers, not independent votes. Repeated jobs reuse transcripts keyed by source, interval, model, schema and local-file identity where applicable. Failures are not cached as successful transcripts.
+
+The current text analyzer is **discourse heuristics v1**, not a semantic LLM or a humor classifier. It uses question/answer proximity, completed sentences, reaction expressions and discourse markers. Its limitations are exposed as `textAnalyzer` and `semanticModel:false` in evidence. It can propose candidates independently from audio peaks. Multilingual speech recognition is provided by Whisper; the current discourse lexicon principally covers English and Portuguese.
+
+`ChatProviderRegistry` supplies actual timestamped YouTube/Twitch/Kick messages. One-second activity features combine message count, reaction ratio and distinct participants; a single participant cannot create a chat peak through repetition alone. Live message collection starts with the media recording and is rebased to its clock. This evidence is independent from the original chat panel used for rendering: no reconstructed chat is introduced.
+
+Expensive audio/transcription and chat acquisition is bounded to 600 seconds per request. Heatmaps and available public YouTube captions can analyze a longer recorded video without a full-video download. Without either, long sources require explicit bounded intervals. There is no continuous rolling buffer yet.
+
+## Calibration and fusion
+
+Rust validates tracks and computes duration-weighted mean, population standard deviation and contrast. Flat or low-contrast tracks are not useful evidence. Each raw value is calibrated using its duration-weighted midrank percentile and standardized prominence:
+
+```text
+tail = max(0, 2 × (percentile - 0.5))
+prominence = clamp((raw - mean) / (3 × standardDeviation), 0, 1)
+calibrated = 0.6 × tail + 0.4 × prominence
+effectiveWeight = configuredWeight × evidenceQuality × temporalCoverage
+interestScore = sum(effectiveWeight × calibrated) / sum(effectiveWeight)
+ClipScore = 100 × interestScore × (0.85 + 0.15 × boundaryQuality)
+```
+
+Initial experimental weights are heatmap 0.35, chat 0.25, transcript 0.30 and audio 0.10. They are configurable per profile and renormalized over usable evidence. `evidenceCoverage` reports the usable quality-weighted contribution relative to configured evidence; it is not confidence in virality. Provider quality constants are engineering priors, not learned probabilities. Review data does not silently alter weights.
+
+Candidate anchors are the union of per-signal peaks above `mean + k × standardDeviation`, plus qualifying transcript discourse events. The final minimum ClipScore is separately configurable. No candidate count is filled. Raw/calibrated values, weights, quality, temporal coverage, calibration version and boundary metrics are saved with candidates and production manifests.
+
+## Chat delay
+
+Cross-correlation searches positive delays up to 15 seconds by default. Automatic correction requires at least three distinct activity bursts, correlation ≥ 0.35 and a ≥ 0.08 margin over alternative delays more than one second away. Weak or ambiguous evidence produces no automatic shift. A manual delay of 0–30 seconds is supported.
+
+The correction applies **only to detection**. The official chat recording and its original visual sequence remain on the media timeline. The report records delay, method, correlation, margin and supporting event count where available.
+
+## Adaptive duration
+
+The default `adaptive` mode segments transcript discourse units, keeps question/answer context and an immediate reaction together, and uses sentence endings and pauses for boundaries. Different independent events can create separate clips inside the same minute. Transcript-free boundaries use available activity valleys and are marked low confidence.
+
+Minimum and maximum durations constrain valid cuts; they are not targets. Context completeness, payoff punctuation, event focus, boundary quality and non-speech ratio are recorded. Silence is not automatically classified as dead time. Candidates overlapping by at least 60% of the shorter interval are treated as duplicate cuts; smaller context overlaps are allowed. Fixed duration remains explicitly selectable for older workflows.
+
+```json
+{
+  "duration": 90,
+  "beforePeak": 20,
+  "fusion": {
+    "enabled": true,
+    "transcript": true,
+    "chat": true,
+    "audio": true,
+    "transcriptModel": "small",
+    "minimumScore": 0.35,
+    "chatLagSeconds": null,
+    "maximumChatLagSeconds": 15,
+    "weights": {"heatmap": 0.35, "chat": 0.25, "transcript": 0.30, "audio": 0.10}
+  },
+  "boundaries": {
+    "mode": "adaptive",
+    "minimumSeconds": 5,
+    "maximumSeconds": 90,
+    "contextSeconds": 8,
+    "reactionSeconds": 2,
+    "eventGapSeconds": 2.5
+  }
+}
+```
+
+## Review and evaluation
+
+Use the app to approve/reject a candidate or produced MP4. To annotate a missed moment, set its start/end and use **Registar momento perdido**. Decisions and reasons are stored in `OUTPUT_ROOT/feedback/reviews.sqlite3`, using transactions, stable source/interval identities, upserts and an append-only decision history. Live identity includes the recording origin so sessions from the same channel cannot share labels accidentally.
+
+`ChatScope --review-job request.json` exposes the same store for scripts. Requests accept `operation:record|metrics|analysis`, `outputRoot`, optional `output`, and the corresponding source, candidate, decision/reason or candidate-set/profile fields. Metrics work without a YouTube account.
+
+Approval rate is approved divided by reviewed candidates. Rejection counts are exposed as a **false-positive review proxy**. Population false-positive rate is explicitly null because true-negative intervals have not been annotated. Recall is measured only against human-labeled positive intervals using at least 50% interval coverage. These are review metrics, not claims about all moments in a video. Retained labels/evidence permit future offline calibration and comparison of policies; automatic training is not implemented.
+
+Source contracts: [yt-dlp subtitles](https://github.com/yt-dlp/yt-dlp#subtitle-options), [faster-whisper transcription and word timestamps](https://github.com/SYSTRAN/faster-whisper).

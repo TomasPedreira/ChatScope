@@ -12,6 +12,7 @@ mod moment_detectors;
 mod production_paths;
 mod production_store;
 mod session_exports;
+mod signal_fusion;
 mod source_links;
 mod source_providers;
 mod twitch_chat;
@@ -22,6 +23,16 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "--review-job") {
+        if let Err(error) = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(cli::run_review_job(&args))
+        {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.get(1).is_some_and(|s| s == "--media-job") {
         let result = tokio::runtime::Runtime::new()
             .unwrap()
@@ -85,7 +96,9 @@ fn main() {
             commands::production::retry_production,
             commands::production::open_media_output,
             commands::analysis::pick_media_source,
-            commands::analysis::pick_chat_archive
+            commands::analysis::pick_chat_archive,
+            commands::review::record_review,
+            commands::review::get_review_metrics
         ])
         .run(tauri::generate_context!())
         .expect("Não foi possível iniciar o ChatScope");

@@ -104,6 +104,7 @@ pub fn analyze_with_profile(
         Analysis {
             points: heatmap.clone(),
             signal: "youtube_heatmap".into(),
+            evidence: serde_json::json!({}),
             time_origin: "source".into(),
             local_media: None,
             local_chat: None,

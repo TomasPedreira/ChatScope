@@ -13,6 +13,18 @@ use tokio::io::AsyncWriteExt;
 fn prepare_worker_runtime(root: &Path) -> Result<PathBuf, String> {
     let files = [
         (
+            "analysis_evidence.py",
+            include_str!("../../pipeline/analysis_evidence.py"),
+        ),
+        (
+            "transcript_providers.py",
+            include_str!("../../pipeline/transcript_providers.py"),
+        ),
+        (
+            "review_feedback.py",
+            include_str!("../../pipeline/review_feedback.py"),
+        ),
+        (
             "native_chat_recording.py",
             include_str!("../../pipeline/native_chat_recording.py"),
         ),

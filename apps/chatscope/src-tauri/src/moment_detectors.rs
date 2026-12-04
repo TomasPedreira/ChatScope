@@ -267,6 +267,7 @@ impl MomentDetector<crate::twitch_chat::Analysis> for ChatActivityDetector {
                     strength: f64::from(highlight.score) / 100.0,
                     signal: "chat_activity".into(),
                     reason: highlight.reason.clone(),
+                    scoring: None,
                 });
                 if profile
                     .max_moments
@@ -323,6 +324,7 @@ fn detect_heatmap(
                     "Pico de repetição · intensidade {:.3} ≥ threshold {:.3} (média {:.3} + {:.2}σ) · política v{}",
                     point.value, threshold, report.mean, report.standard_deviation_multiplier, report.version
                 ),
+                scoring: None,
             });
         }
         index += 1;

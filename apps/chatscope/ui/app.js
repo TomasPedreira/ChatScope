@@ -8,6 +8,30 @@ import {
 import { invokeTauriCommand } from "./tauri_client.js";
 import { createClipProductionView } from "./clip_production_view.js";
 
+function showReviewMetrics(metrics) {
+  const counts=metrics.counts || {};
+  const rate=metrics.approvalRate == null ? "sem decisões" : `${(metrics.approvalRate*100).toFixed(1)}% de aprovação`;
+  $("review-summary").textContent = `${metrics.scope === "source" ? "Esta fonte" : "Todas as fontes"}: ${counts.approved || 0} aprovados · ${counts.rejected || 0} rejeitados · ${metrics.unresolvedMissedMoments || 0} momentos perdidos ainda por detetar · ${rate}. Recall nos momentos anotados: ${metrics.labeledMomentRecall == null ? "sem anotações" : (metrics.labeledMomentRecall*100).toFixed(1)+"%"}. FPR global não calculado: faltam intervalos negativos anotados.`;
+}
+async function saveReview(decision, candidate, productionIndex) {
+  if (!candidate) {
+    if (!sessionSnapshot?.source) throw new Error("Analisa primeiro uma origem.");
+    const seconds=value=>String(value).split(":").reduce((total,part)=>total*60+Number(part),0);
+    const start=seconds($("render-start").value),end=seconds($("render-end").value);
+    if (!$("render-start").value || !$("render-end").value || !Number.isFinite(start) || !Number.isFinite(end) || end<=start) throw new Error("Seleciona um intervalo válido para rever.");
+    candidate=(sessionSnapshot.moments || []).find(item=>Math.abs(item.start-start)<0.001 && Math.abs(item.end-end)<0.001)
+      || {start,end,peak:(start+end)/2,strength:0,signal:"human_annotation",reason:"Intervalo revisto manualmente"};
+  }
+  const result=await invokeTauriCommand("record_review",{candidate,decision,reason:$("review-reason").value,productionIndex});
+  showReviewMetrics(result.metrics);
+  showToast("Decisão guardada");
+}
+for (const [id,decision] of [["review-approve","approved"],["review-reject","rejected"],["review-missed","missed"]]) {
+  $(id).addEventListener("click",()=>saveReview(decision).catch(error=>showToast(String(error))));
+}
+$("review-refresh").addEventListener("click",()=>invokeTauriCommand("get_review_metrics").then(showReviewMetrics).catch(error=>showToast(String(error))));
+window.addEventListener("production-review",event=>saveReview(event.detail.decision,event.detail.candidate,event.detail.index).catch(error=>showToast(String(error))));
+
 let sessionSnapshot = null;
 let lastRenderedMessageSignature = "";
 let lastRenderedAnalysisSignature = "";
@@ -129,6 +153,11 @@ function renderSelectedVideoCandidate() {
     `${formatMediaTime(selectedVideoCandidate.start)} — ${formatMediaTime(selectedVideoCandidate.end)}`;
   $("video-moment-reason").textContent =
     `${selectedVideoCandidate.reason} · pico em ${formatMediaTime(selectedVideoCandidate.peak)} · ${Math.round(selectedVideoCandidate.end - selectedVideoCandidate.start)} s`;
+  if (selectedVideoCandidate.scoring) {
+    const scoring = selectedVideoCandidate.scoring;
+    const signals = Object.entries(scoring.signalScores || {}).map(([name,value]) => `${name}: ${(100*value.calibrated).toFixed(0)}`).join(" · ");
+    $("video-moment-reason").textContent += ` · evidência ${(100*scoring.evidenceCoverage).toFixed(0)}% · ${signals} · atraso do chat ${scoring.chatLag?.seconds || 0}s (${scoring.chatLag?.method || "sem calibração"})`;
+  }
 }
 function renderVideoAnalysis(data) {
   const analysis = data.video || data.youtube;
@@ -169,6 +198,11 @@ function renderVideoAnalysis(data) {
   const report = analysis?.detectionReport;
   if (report) {
     $("video-description").textContent += ` Threshold ${report.threshold.toFixed(3)} = média ${report.mean.toFixed(3)} + ${report.standardDeviationMultiplier} × standard deviation ${report.standardDeviation.toFixed(3)} · política v${report.version}. ${moments.length} momentos, sem quota.`;
+  }
+  if (analysis?.evidence?.fusionReport) {
+    const fusion = analysis.evidence.fusionReport;
+    $("video-signal").textContent = "Signal fusion";
+    $("video-description").textContent = `${moments.length} candidatos · ClipScore mínimo ${(fusion.minimumScore*100).toFixed(0)}/100 · duração ${fusion.boundaryMode === "adaptive" ? "adaptativa" : "fixa"}. Sinais: ${fusion.tracks.map(track=>track.name).join(", ") || "nenhum utilizável"}. Texto: ${analysis.evidence.transcript?.status || "indisponível"}; chat: ${analysis.evidence.chat?.status || "indisponível"}. O score é um ranking, não uma probabilidade de sucesso.`;
   }
   $("video-timeline-section").classList.toggle("hidden", !points.length);
   const empty = analysis && !moments.length;
@@ -538,6 +572,19 @@ $("capture-form").addEventListener("submit", async (event) => {
       method: "mean_stddev", version: 1,
       standardDeviationMultiplier: Number($("threshold-multiplier").value),
       minimumContrast: 0.02,
+    },
+    fusion: {
+      enabled: $("fusion-enabled").checked,
+      transcript: $("analysis-transcript").checked,
+      chat: $("analysis-chat").checked,
+      minimumScore: Number($("minimum-score").value)/100,
+      chatLagSeconds: $("analysis-chat-lag").value === "" ? null : Number($("analysis-chat-lag").value),
+    },
+    boundaries: {
+      mode: $("fusion-enabled").checked && $("adaptive-duration").checked ? "adaptive" : "fixed",
+      minimumSeconds: Number($("clip-minimum").value),
+      maximumSeconds: Number($("clip-duration").value),
+      contextSeconds: Number($("clip-before").value),
     },
   };
   if (

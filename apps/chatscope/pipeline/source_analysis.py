@@ -8,6 +8,8 @@ from .media_tools import probe_video
 from .job_storage import write_json_atomically
 from .request_validation import validate_clip_profile, validate_heatmap_points
 from .native_chat_capture import NativeChatAcquisition
+from .analysis_evidence import enrich_analysis, start_live_chat
+from .transcript_providers import TranscriptService, YouTubeCaptionProvider
 
 
 def analyze_media_request(request):
@@ -57,9 +59,20 @@ def analyze_media_request(request):
     ]
     local_master_path, master_source_offset_seconds = None, 0.0
     local_chat_path, chat_status = None, None
+    live_chat_timeline = None
     signal_kind, signal_points = "youtube_heatmap", replay_heatmap
     availability = "available" if replay_heatmap else "unavailable"
-    if not replay_heatmap:
+    public_transcript = None
+    if not replay_heatmap and analysis_end_seconds - analysis_start_seconds > 600:
+        options = request["clipProfile"].get("fusion", {})
+        if options.get("enabled", True) and options.get("transcript", True):
+            public_transcript = TranscriptService([YouTubeCaptionProvider()]).acquire(
+                source_adapter, extracted_metadata, analysis_start_seconds, analysis_end_seconds,
+                Path(request["root"]) / "cache" / request["id"] / "evidence", None, 0, options)
+        if not public_transcript or not public_transcript.get("segments"):
+            raise ValueError("Sem heatmap nem legendas públicas utilizáveis: escolhe um intervalo até 10 minutos para analisar áudio e transcrição local.")
+        signal_kind, signal_points, availability = "transcript", [], "available"
+    if not replay_heatmap and public_transcript is None:
         # Bounded fallback prevents an accidental multi-hour download/analysis.
         if analysis_end_seconds - analysis_start_seconds > 600:
             raise ValueError(
@@ -67,7 +80,12 @@ def analyze_media_request(request):
             )
         analysis_cache_folder = Path(request["root"]) / "cache" / request["id"]
         chat_acquisition = None
+        analysis_chat_acquisition = None
         try:
+            if is_live_recording:
+                analysis_chat_acquisition = start_live_chat(request,
+                    {"id": str(extracted_metadata["id"]), "url": request["url"], "kind": f"{provider_id}_live"},
+                    provider_id, analysis_cache_folder / "analysis-chat")
             if is_live_recording and request.get("recordChat", False):
                 try:
                     chat_acquisition = NativeChatAcquisition(
@@ -83,6 +101,11 @@ def analyze_media_request(request):
             local_master_path, master_source_offset_seconds = source_adapter.acquire(
                 analysis_start_seconds, analysis_end_seconds, analysis_cache_folder
             )
+            if analysis_chat_acquisition is not None:
+                try:
+                    live_chat_timeline = analysis_chat_acquisition.finish(source_adapter.recording_started_at)
+                except Exception:
+                    live_chat_timeline = None
             if chat_acquisition is not None:
                 try:
                     chat_recording = chat_acquisition.finish(
@@ -98,6 +121,8 @@ def analyze_media_request(request):
                 except Exception as error:
                     chat_status = {"status": "unavailable", "appearance": "native", "detail": str(error)[:600]}
         finally:
+            if analysis_chat_acquisition is not None:
+                analysis_chat_acquisition.close()
             if chat_acquisition is not None:
                 chat_acquisition.close()
         master_metadata = probe_video(local_master_path)
@@ -154,6 +179,7 @@ def analyze_media_request(request):
         ),
     }
     analysis_result = {"source": source_descriptor, "analysis": video_analysis}
+    enrich_analysis(request, source_adapter, extracted_metadata, source_descriptor, video_analysis, live_chat_timeline, public_transcript)
     write_json_atomically(
         Path(request["root"]) / "cache" / request["id"] / "analysis.json",
         analysis_result,

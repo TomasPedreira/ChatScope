@@ -69,6 +69,13 @@ try{
   assert.deepEqual(clip.dimensions,[1080,1920]);assert(Math.abs(clip.duration-5)<.15);
   assert.equal(clip.moment.start,2);assert.equal(clip.moment.end,7);
   assert((await stat(clip.path)).size>10000);
+  await assert.rejects(()=>invoke('record_review',{candidate:{...clip.moment,start:clip.moment.start+0.1},decision:'approved',productionIndex:0}),/não corresponde/);
+  const approval=await invoke('record_review',{candidate:clip.moment,decision:'approved',reason:'Native integration review',productionIndex:0});
+  assert.equal(approval.metrics.counts.approved,1);
+  await invoke('record_review',{candidate:clip.moment,decision:'approved',reason:'Native integration review',productionIndex:0});
+  const metrics=await invoke('get_review_metrics');
+  assert(metrics.counts.approved>=1);
+  assert.equal(metrics.falsePositiveRate,null);
   const hash=createHash('sha256').update(await readFile(clip.path)).digest('hex');assert.equal(hash,clip.sha256);
   await assert.rejects(()=>invoke('create_clips',{...args,start:'11',end:'16'}),/intervalos válidos/);
   await assert.rejects(()=>invoke('create_clips',{...args,topic:'../bad'}),/tema/);
@@ -87,6 +94,7 @@ try{
   app.kill();await delay(500);await browser.close();browser=null;
   await launch();
   const recovered=await invoke('get_production');assert.equal(recovered.status,'interrupted');assert.equal(recovered.busy,false);
+  assert((await invoke('get_review_metrics')).counts.approved>=1,'Review labels survive an app restart');
   await invoke('retry_production');
   const final=await waitFor('get_production',s=>!s.busy&&s.status==='complete');
   assert.equal(createHash('sha256').update(await readFile(clip.path)).digest('hex'),hash);

@@ -15,14 +15,21 @@
       </form>
       <div class="options-row"><div class="examples"><span>Testar com</span><button id="example-live" type="button">canal ao vivo</button><span class="dot-separator">/</span><button id="example-vod" type="button">VOD recente</button><span class="dot-separator">/</span><button id="example-youtube" type="button">YouTube</button></div><div class="range"><label for="range-start">Intervalo do vídeo</label><input id="range-start" aria-label="Início do intervalo" placeholder="00:00:00"><span>—</span><input id="range-end" aria-label="Fim do intervalo" placeholder="até ao fim"></div></div>
       <details class="clip-profile"><summary id="clip-profile-summary">Perfil do clip · 30 s</summary><div class="profile-fields">
-        <label>Duração pretendida <input id="clip-duration" type="number" min="5" max="180" step="1" value="30"> s</label>
+        <label>Duração máxima <input id="clip-duration" type="number" min="5" max="180" step="1" value="90"> s</label>
+        <label>Duração mínima <input id="clip-minimum" type="number" min="5" max="180" step="1" value="5"> s</label>
+        <label><input id="adaptive-duration" type="checkbox" checked> Ajustar duração ao acontecimento</label>
+        <label><input id="fusion-enabled" type="checkbox" checked> Combinar sinais disponíveis</label>
+        <label><input id="analysis-transcript" type="checkbox" checked> Analisar texto da conversa</label>
+        <label><input id="analysis-chat" type="checkbox" checked> Analisar reações do chat</label>
+        <label>ClipScore mínimo <input id="minimum-score" type="number" min="0" max="100" value="35"> /100</label>
+        <label>Atraso do chat <input id="analysis-chat-lag" type="number" min="0" max="30" placeholder="auto"> s</label>
         <label>Antes do pico <input id="clip-before" type="number" min="0" max="180" step="1" value="20"> s</label>
         <label>Rigor do threshold <input id="threshold-multiplier" type="number" min="0" max="4" step="0.25" value="1"> σ acima da média</label>
         <span>Quantidade automática: seleciona os picos que passam o threshold, sem preencher uma quota.</span>
         <label><input id="video-mode" type="checkbox"> Twitch: capturar vídeo e analisar áudio</label>
         <label>Captura de um direto <input id="capture-seconds" type="number" min="30" max="600" value="120"> s</label>
         <button id="local-source" type="button">Escolher vídeo local</button>
-      </div><p>O restante tempo fica depois do pico. Nos limites, o intervalo desloca-se para preservar a duração. Sem heatmap, analisa o áudio em intervalos até 10 minutos. Os tempos de um direto são relativos à captura local.</p></details>
+      </div><p>A duração adaptativa procura contexto e desfecho dentro dos limites. O modo fixo usa a duração máxima e o contexto antes do pico. Texto: legendas públicas ou Whisper já instalado, sem chamadas pagas. Sem heatmap, analisa blocos até 10 minutos.</p></details>
     </section>
     <div class="session-strip"><div id="notice" class="notice" role="status"><span class="status-dot"></span><span id="notice-text">Sem sessão. Introduz um URL para começar.</span></div><span id="mode-label" class="mode-label">Canal, VOD ou clip</span></div>
     <div id="source-meta" class="source-meta hidden"><div><strong id="source-name"></strong><span id="source-title"></span></div><span id="source-type" class="type-label"></span><span id="source-clock"></span></div>
@@ -87,6 +94,7 @@
         <button id="render-cancel" type="button" class="hidden">Cancelar produção</button>
         <button id="render-retry" type="button" class="hidden">Retomar incompletos</button>
       </div>
+      <div class="review-controls"><button id="review-approve" type="button">Aprovar momento</button><button id="review-reject" type="button">Rejeitar momento</button><button id="review-missed" type="button" title="Define o corte de um momento que o detector perdeu">Registar momento perdido</button><input id="review-reason" aria-label="Motivo da revisão" placeholder="Motivo opcional"><button id="review-refresh" type="button">Métricas de revisão</button><p id="review-summary" role="status">As decisões ficam guardadas localmente.</p></div>
       <details id="production-results"><summary id="production-summary" role="status">Produção local · sem uploads automáticos</summary><div id="production-clips"></div></details>
     </section>
     <footer class="export-bar"><div class="export-note"><span id="export-note">Sessão em memória · exporta antes de fechar</span></div><div class="export-actions"><span>Sessão completa</span><button id="export-csv" disabled>CSV<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button><button id="export-json" disabled>JSON<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button></div></footer>

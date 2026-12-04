@@ -30,6 +30,8 @@ try {
     window.__TAURI__={core:{invoke:async(name,args)=>{
       window.scoperCalls.push({name,args});
       if(name==='get_snapshot')return session;
+      if(name==='record_review')return {metrics:{scope:'source',counts:{approved:args.decision==='approved'?1:0,rejected:args.decision==='rejected'?1:0,missed:args.decision==='missed'?1:0},approvalRate:args.decision==='approved'?1:0,unresolvedMissedMoments:args.decision==='missed'?1:0,labeledMomentRecall:null}};
+      if(name==='get_review_metrics')return {scope:'all_sources',counts:{approved:1,rejected:0,missed:0},approvalRate:1,unresolvedMissedMoments:0,labeledMomentRecall:1};
       if(name==='start_capture'){
         if(args.url.includes('twitch.tv')){session={...empty,provider:'twitch',status:'complete',detail:'Sessão Twitch sem mensagens'};return;}
         const scenario=window.scoperScenario;
@@ -58,7 +60,14 @@ try {
   assert.equal(await page.locator('#twitch-panel').isVisible(),false);
   assert.equal(await page.locator('.video-bin').count(),100);
   assert.equal(await page.locator('.highlight').count(),1);
-  assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,detection:{method:'mean_stddev',version:1,standardDeviationMultiplier:1.5,minimumContrast:0.02}});
+  assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,detection:{method:'mean_stddev',version:1,standardDeviationMultiplier:1.5,minimumContrast:0.02},fusion:{enabled:true,transcript:true,chat:true,minimumScore:.35,chatLagSeconds:null},boundaries:{mode:'adaptive',minimumSeconds:5,maximumSeconds:60,contextSeconds:40}});
+  await page.locator('#review-reason').fill('Good setup and payoff');
+  await page.locator('#review-approve').click();
+  await page.waitForFunction(()=>window.scoperCalls.some(call=>call.name==='record_review'));
+  assert.equal(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='record_review').args.decision),'approved');
+  assert.equal(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='record_review').args.candidate.start),100);
+  await page.locator('#review-refresh').click();
+  await page.waitForFunction(()=>document.querySelector('#review-summary').textContent.includes('Todas as fontes'));
   await page.locator('.clip-profile summary').click();
   assert.equal(await page.locator('#source-title img').count(),0,'Untrusted metadata is text');
   assert.equal(await page.evaluate(()=>window.injected),undefined);

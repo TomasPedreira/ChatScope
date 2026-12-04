@@ -7,7 +7,8 @@
     "test": "node tests/preview.mjs && node tests/youtube-preview.mjs",
     "test:native": "node tests/native.mjs",
     "test:youtube-native": "node tests/youtube-native.mjs",
-    "test:media-native": "node tests/media-native.mjs"
+    "test:media-native": "node tests/media-native.mjs",
+    "test:fusion-native": "node tests/signal-fusion-native.mjs"
   },
   "keywords": [],
   "author": "",

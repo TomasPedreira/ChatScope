@@ -1,5 +1,10 @@
 # Seleção de momentos por threshold
 
+O pipeline atual usa [signal fusion e duração adaptativa](signal-fusion.md) por
+defeito. A política estatística abaixo propõe picos por sinal; o ClipScore final
+combina evidências calibradas e qualidade dos limites. `fusion.enabled=false`
+mantém o caminho clássico com janelas fixas.
+
 A quantidade automática resulta dos picos que passam o critério. Não existe
 uma quota de oito clips nem um número a preencher. Pode haver zero ou muitos
 candidatos, conforme o sinal e o contexto pedido.

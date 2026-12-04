@@ -3,6 +3,10 @@
 O desktop identifica momentos e cria MP4 locais. Publicação é uma operação
 separada, nunca uma consequência de analisar ou renderizar.
 
+A análise usa [signal fusion, transcrições, chat multiplataforma, calibração
+de atraso e cortes adaptativos](signal-fusion.md). As aprovações/rejeições e
+momentos perdidos ficam numa base SQLite local, com métricas de revisão.
+
 ```mermaid
 flowchart TB
   UI[Desktop HTML / JavaScript] -->|IPC Tauri| R[Backend Rust]

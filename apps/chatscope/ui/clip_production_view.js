@@ -100,6 +100,12 @@ export function createClipProductionView(getSessionSnapshot) {
               ),
             );
             row.append(open);
+            for (const [decision,label] of [["approved","Aprovar"],["rejected","Rejeitar"]]) {
+              const review=createTextElement("button","",label);
+              review.type="button";
+              review.addEventListener("click",()=>window.dispatchEvent(new CustomEvent("production-review",{detail:{decision,candidate:clip.moment,index}})));
+              row.append(review);
+            }
           }
           return row;
         }),

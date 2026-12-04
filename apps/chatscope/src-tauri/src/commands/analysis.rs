@@ -73,6 +73,7 @@ pub(crate) fn start_capture(
             }
             .into(),
             started: Some(Instant::now()),
+            started_at_utc: Some(chrono::Utc::now().timestamp_millis() as f64 / 1000.0),
             ..AnalysisSession::default()
         };
         (generation, session.cancellation_requested.clone())

@@ -35,6 +35,7 @@ pub(crate) fn create_clips(
                 strength: 0.0,
                 signal: "manual".into(),
                 reason: "Intervalo escolhido para revisão".into(),
+                scoring: None,
             })]
         };
         let render_profile = render_profile.unwrap_or_default();
@@ -48,6 +49,7 @@ pub(crate) fn create_clips(
             render_profile,
             &topic.unwrap_or_else(|| "geral".into()),
         )?;
+        request["analysisCandidates"] = serde_json::json!(session.clip_candidates());
         if request["renderProfile"]["chatProfile"]["enabled"] == true
             && session.video_analysis.is_none()
             && !session.chat_messages.is_empty()

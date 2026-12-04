@@ -11,6 +11,8 @@ pub struct ClipProfile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_moments: Option<usize>,
     pub detection: MomentDetectionProfile,
+    pub fusion: crate::signal_fusion::FusionProfile,
+    pub boundaries: crate::signal_fusion::BoundaryProfile,
 }
 
 impl Default for ClipProfile {
@@ -20,6 +22,8 @@ impl Default for ClipProfile {
             seconds_before_peak: 20.0,
             max_moments: None,
             detection: MomentDetectionProfile::default(),
+            fusion: crate::signal_fusion::FusionProfile::default(),
+            boundaries: crate::signal_fusion::BoundaryProfile::default(),
         }
     }
 }
@@ -87,6 +91,7 @@ impl ClipProfile {
             return Err("O limite explícito deve ficar entre 1 e 1000 candidatos.".into());
         }
         self.detection.validate()?;
+        crate::signal_fusion::validate_profiles(&self.fusion, &self.boundaries)?;
         Ok(())
     }
 

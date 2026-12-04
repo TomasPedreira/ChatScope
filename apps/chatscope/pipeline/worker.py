@@ -5,6 +5,7 @@ import re
 import sys
 from .source_analysis import analyze_media_request
 from .clip_production import render_clip_batch
+from .review_feedback import feedback_request
 
 
 def main():
@@ -15,7 +16,8 @@ def main():
     result = (
         analyze_media_request(request)
         if action == "analyze"
-        else render_clip_batch(request) if action == "render" else None
+        else render_clip_batch(request) if action == "render"
+        else feedback_request(request) if action == "feedback" else None
     )
     if result is None:
         raise ValueError("Operação desconhecida.")

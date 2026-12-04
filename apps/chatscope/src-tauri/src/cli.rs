@@ -159,6 +159,7 @@ pub(crate) async fn run_youtube_scope(args: &[String]) -> Result<(), String> {
                 .unwrap_or(1.0),
             ..Default::default()
         },
+        ..Default::default()
     };
     profile.validate()?;
     let prepared = source_providers::ProviderRegistry::default()
@@ -194,6 +195,32 @@ pub(crate) async fn run_youtube_scope(args: &[String]) -> Result<(), String> {
         analysis.heatmap.len(),
         analysis.clip_candidates.len(),
         analysis.availability
+    );
+    Ok(())
+}
+
+pub(crate) async fn run_review_job(args: &[String]) -> Result<(), String> {
+    let path = args
+        .get(2)
+        .ok_or("Uso: ChatScope --review-job pedido.json")?;
+    let mut request: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    request["action"] = serde_json::json!("feedback");
+    request["id"] = serde_json::json!(production_paths::generate_job_id());
+    request["root"] = request
+        .get("outputRoot")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!(production_paths::daily_output_root()));
+    let result =
+        media_worker_client::run_media_worker(&request, Arc::new(AtomicBool::new(false)), 30)
+            .await?;
+    if let Some(output) = request["output"].as_str() {
+        production_store::write_json_atomically(std::path::Path::new(output), &result)?;
+    }
+    println!(
+        "{}",
+        serde_json::to_string(&result).map_err(|e| e.to_string())?
     );
     Ok(())
 }
