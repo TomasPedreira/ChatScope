@@ -6,6 +6,12 @@ e energia de áudio; permite capturar blocos de diretos para análise e clipping
 Cria MP4 locais, com perfis de corte/rendering e recuperação de trabalhos.
 Abre `Start-ChatScope.ps1` na raiz para compilar e lançar a aplicação.
 
+A app desktop usa um único executável: `apps/chatscope/dist/ChatScope.exe`.
+Inclui análise, produção, revisão de clips e edição de legendas; os submenus
+fazem parte da mesma aplicação. `active-build.json` identifica a versão testada
+e o seu hash, e `WebView2Loader.dll` é uma dependência do executável Windows.
+Estes ficheiros de distribuição são gerados localmente e não são versionados.
+
 ```text
 apps/chatscope/
   src-tauri/        backend Rust e configuração Tauri

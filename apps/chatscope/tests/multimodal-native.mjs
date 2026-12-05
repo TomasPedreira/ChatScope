@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const folder=path.join(root,'artifacts','multimodal-'+Date.now());await mkdir(folder,{recursive:true});
 const python=path.join(root,'.venv-youtube/Scripts/python.exe');
-const executable=process.env.CHATSCOPE_EXE||path.join(root,'dist/ChatScope-Multimodal.exe');
+const executable=process.env.CHATSCOPE_EXE||path.join(root,'dist/ChatScope.exe');
 const outputRoot=path.join(folder,'production');
 const fixture=JSON.parse(execFileSync(python,['-X','utf8','-c',String.raw`
 import sys,json,hashlib

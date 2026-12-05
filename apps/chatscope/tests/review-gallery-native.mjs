@@ -27,7 +27,7 @@ manifest=root/date/'jobs'/identity/'job.json';manifest.parent.mkdir(parents=True
 manifest.write_text(json.dumps({'id':identity,'source':source,'clips':[clip],'clipProfile':{}}),encoding='utf8')
 print(json.dumps({'id':interval_key(source,moment),'sourceId':identity,'path':str(output)}))
 `,date,'native-'+stamp],{cwd:root,windowsHide:true,timeout:60000,encoding:'utf8'}));
-const executable=process.env.CHATSCOPE_EXE||path.join(root,'dist/ChatScope-Review.exe');
+const executable=process.env.CHATSCOPE_EXE||path.join(root,'dist/ChatScope.exe');
 const reserve=createServer();await new Promise(resolve=>reserve.listen(0,'127.0.0.1',resolve));
 const port=reserve.address().port;await new Promise(resolve=>reserve.close(resolve));
 const app=spawn(executable,['--isolated-test'],{cwd:root,windowsHide:true,stdio:'pipe',env:{...process.env,

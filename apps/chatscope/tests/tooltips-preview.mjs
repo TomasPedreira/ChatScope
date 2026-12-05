@@ -95,8 +95,11 @@ try {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.locator('#review-gallery').evaluate(element => element.close());
   await goToPage(page,'settings-duration');
+  await page.locator('#clip-pre-roll').scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.keyboard.press('Tab');
-  await page.locator('#clip-pre-roll').focus();
+  await page.locator('#clip-pre-roll').evaluate(element => element.focus({preventScroll:true}));
+  await page.waitForFunction(() => document.querySelector('#clip-pre-roll').getAttribute('aria-describedby')?.split(/\s+/).includes('ui-tooltip'));
   await tooltip.waitFor({ state: 'visible' });
   assert.match(await tooltip.textContent(), /preparação/);
   await page.locator('#clip-pre-roll').evaluate(element => element.dispatchEvent(new Event('scroll')));
