@@ -9,7 +9,7 @@ const server=createServer(async(req,res)=>{
   try{
     const file=req.url==='/'?'index.html':decodeURIComponent(req.url.slice(1));
     if(file.includes('..')){res.writeHead(404);return res.end();}
-    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');
+    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'text/html');
     if(file==='app.js')return res.end("import{createClipProductionView}from'./clip_production_view.js';createClipProductionView(()=>({source:{},moments:[]}));");
     res.end(await readFile(path.join(root,'ui',file)));
   }catch{res.writeHead(404);res.end();}

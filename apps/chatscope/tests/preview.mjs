@@ -12,9 +12,9 @@ const fixture = JSON.parse(await readFile(path.join(root, 'tests/fixtures/vod.js
 await mkdir(path.join(root, 'artifacts'), {recursive:true});
 const server = createServer(async (req, res) => {
   try {
-    const file = {'/':'index.html','/style.css':'style.css','/app.js':'app.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
+    const file = {'/':'index.html','/style.css':'style.css','/app.js':'app.js','/app-icon.svg':'app-icon.svg','/tooltip_controller.js':'tooltip_controller.js','/ui_help.js':'ui_help.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
     if (!file) { res.writeHead(404); return res.end(); }
-    res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.woff2') ? 'font/woff2' : 'text/html');
+    res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.woff2') ? 'font/woff2' : 'text/html');
     res.end(await readFile(path.join(root, 'ui', file)));
   } catch { res.writeHead(500); res.end(); }
 });
@@ -83,6 +83,13 @@ try {
     }
     assert(await page.locator('main').evaluate(element=>element.scrollWidth<=element.clientWidth+1),
       'Expanded settings must not overflow horizontally');
+    if (viewport.width === 1280) {
+      const cards = await page.locator('.profile-fields > .settings-group').evaluateAll(elements=>elements.map(element=>{
+        const bounds=element.getBoundingClientRect();return {width:bounds.width,height:bounds.height,top:bounds.top};
+      }));
+      for (const card of cards) assert(Math.abs(card.width-cards[0].width)<=1 && Math.abs(card.height-cards[0].height)<=1 && Math.abs(card.top-cards[0].top)<=1,
+        'Desktop settings cards must share column widths, top edges and bottom edges');
+    }
     assert(await page.locator('.export-bar').evaluate(element=>element.getBoundingClientRect().bottom<=innerHeight+1),
       'Expanded settings must leave session exports reachable');
   }

@@ -66,6 +66,11 @@ export function createClipProductionView(getSessionSnapshot) {
         ...clips.map((clip,index)=>({clip,index})).sort((a,b)=>(a.clip.moment?.start||0)-(b.clip.moment?.start||0)||(a.clip.moment?.end||0)-(b.clip.moment?.end||0)).map(({clip,index}) => {
           const row = document.createElement("div");
           row.className = "production-clip";
+          const details = document.createElement("div");
+          details.className = "production-clip-details";
+          const actions = document.createElement("div");
+          actions.className = "production-clip-actions";
+          row.append(details, actions);
           const statuses = {
             queued: "em fila",
             acquiring: "a adquirir vídeo",
@@ -75,7 +80,7 @@ export function createClipProductionView(getSessionSnapshot) {
             cancelled: "cancelado",
             interrupted: "interrompido",
           };
-          row.append(
+          details.append(
             createTextElement(
               "span",
               "",
@@ -91,28 +96,28 @@ export function createClipProductionView(getSessionSnapshot) {
               : clip.status === "ready" && clip.chat.messageCount > 0
                 ? "Chat reconstruído · arquivo antigo"
                 : "Chat: " + clip.chat.status;
-            row.append(createTextElement("span", "", presentation
+            details.append(createTextElement("span", "", presentation
               + (clip.chat.detail ? " · " + clip.chat.detail : "")));
           }
           if (clip.status === "ready") {
-            const open = createTextElement("button", "", "Rever MP4 ↗");
+            const open = createTextElement("button", "open-clip", "Rever MP4 ↗");
             open.type = "button";
             open.addEventListener("click", () =>
               invokeTauriCommand("open_media_output", { index }).catch(
                 (error) => showToast(String(error)),
               ),
             );
-            row.append(open);
+            actions.append(open);
             if(clip.captions?.status==='ready'){
               const edit=createTextElement('button','edit-subtitles','Editar legendas');
               edit.type='button';edit.addEventListener('click',()=>subtitleEditor.open({index,jobId:job.id}));
-              row.append(edit);
+              actions.append(edit);
             }
             for (const [decision,label] of [["approved","Aprovar"],["rejected","Rejeitar"]]) {
-              const review=createTextElement("button","",label);
+              const review=createTextElement("button",decision==='approved'?'approve-clip':'reject-clip',label);
               review.type="button";
               review.addEventListener("click",()=>window.dispatchEvent(new CustomEvent("production-review",{detail:{decision,candidate:clip.moment,index}})));
-              row.append(review);
+              actions.append(review);
             }
           }
           return row;

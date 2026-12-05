@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="pt-PT">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ChatScope</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ChatScope</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script><script type="module" src="tooltip_controller.js"></script></head>
 <body>
   <header class="app-header">
-    <div class="app-title"><svg class="app-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v12h-8l-6 4V4Z"/><path d="M9 8h6M9 12h4"/></svg><strong>ChatScope</strong><span class="title-divider">/</span><span>Twitch + YouTube + Kick + vídeo local</span></div>
+    <div class="app-title"><img class="app-icon" src="app-icon.svg" alt="" aria-hidden="true"><strong>ChatScope</strong><span class="title-divider">/</span><span>Twitch + YouTube + Kick + vídeo local</span></div>
     <div class="app-context"><button id="open-review-gallery" type="button">Rever clips</button></div>
   </header>
   <main>
@@ -133,8 +133,8 @@
   <dialog id="review-gallery" aria-labelledby="gallery-heading">
     <header class="dialog-heading"><div><h2 id="gallery-heading">Rever clips</h2><p>Vê o vídeo e guarda a tua avaliação.</p></div><button id="gallery-close" type="button">Fechar</button></header>
     <div class="gallery-filters"><label class="field">Dia<input id="gallery-date" type="date"></label><label class="field">Fonte<select id="gallery-source" aria-label="Filtrar fonte"></select></label><label class="check-field"><input id="gallery-pending" type="checkbox">Só por rever</label><button id="gallery-refresh" type="button">Atualizar</button><span id="gallery-count" role="status"></span></div>
-    <div class="gallery-body"><section class="gallery-player"><h3 id="gallery-title"></h3><p id="gallery-source-label"></p><video id="gallery-video" controls preload="metadata"></video><p id="gallery-path"></p></section><section class="gallery-evaluation">
-      <label>Clips <select id="gallery-items" size="8" aria-label="Clips para rever"></select></label>
+    <div class="gallery-body"><section class="gallery-player"><div class="gallery-clip-heading"><h3 id="gallery-title"></h3><p id="gallery-source-label"></p></div><video id="gallery-video" controls preload="metadata"></video><p id="gallery-path"></p></section><section class="gallery-evaluation">
+      <div class="gallery-list"><div class="gallery-clip-heading"><label for="gallery-items">Clips da sessão</label><p>Organizados por fonte e por tempo no vídeo.</p></div><select id="gallery-items" size="8" aria-label="Clips para rever"></select></div>
       <div class="gallery-toolbar gallery-navigation"><button id="gallery-prev" type="button">← Anterior</button><button id="gallery-next" type="button">Seguinte →</button><button id="gallery-edit" type="button">Editar legendas</button></div>
       <label>Motivo da rejeição <select id="gallery-category"><option value="">Escolher…</option><option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select></label>
       <label>Comentário opcional <textarea id="gallery-reason" rows="2" maxlength="2000"></textarea></label>

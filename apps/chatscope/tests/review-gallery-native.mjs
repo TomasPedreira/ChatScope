@@ -53,6 +53,14 @@ try{
   await page.locator('#gallery-video').evaluate(async el=>{el.muted=true;await el.play();});
   await page.waitForFunction(()=>document.querySelector('#gallery-video').currentTime>.1);
   assert(await page.locator('#gallery-edit').isDisabled());
+  await page.locator('#gallery-edit').hover();
+  await page.locator('#ui-tooltip').waitFor({state:'visible'});
+  assert.match(await page.locator('#ui-tooltip').textContent(),/legendas/);
+  assert(await page.locator('#ui-tooltip').evaluate(element=>{
+    const bounds=element.getBoundingClientRect();return bounds.left>=0&&bounds.top>=0&&bounds.right<=innerWidth&&bounds.bottom<=innerHeight;
+  }),'Native modal tooltip must fit the window');
+  await page.keyboard.press('Escape');
+  assert(await page.locator('#review-gallery').evaluate(element=>element.open));
   await page.locator('#gallery-approve').click();
   await page.waitForFunction(()=>document.querySelector('#gallery-status').textContent.includes('Avaliação guardada'));
   let saved=(await invoke('list')).clips.find(c=>c.id===fixture.id);assert.equal(saved.review.decision,'approved');

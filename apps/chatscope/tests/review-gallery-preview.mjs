@@ -9,7 +9,7 @@ const server=createServer(async(req,res)=>{
   try{
     const file=req.url==='/'?'index.html':decodeURIComponent(req.url.slice(1));
     if(file.includes('..')){res.writeHead(404);return res.end();}
-    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');
+    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'text/html');
     if(file==='app.js')return res.end("import{createReviewGallery}from'./review_gallery_view.js';createReviewGallery();");
     res.end(await readFile(path.join(root,'ui',file)));
   }catch{res.writeHead(404);res.end();}
@@ -77,6 +77,12 @@ try{
     await page.setViewportSize(viewport);
     assert(await page.locator('#review-gallery').evaluate(element=>element.scrollWidth<=element.clientWidth+1),
       'Gallery filters and review fields must fit the dialog');
+    if (viewport.width >= 900) {
+      await page.locator('.gallery-evaluation').evaluate(element=>element.scrollTop=0);
+      const video=await page.locator('#gallery-video').boundingBox();
+      const list=await page.locator('#gallery-items').boundingBox();
+      assert(Math.abs(video.y-list.y)<=1,'Video and clip list must start on the same row');
+    }
   }
   await page.setViewportSize({width:900,height:600});
   assert(await page.locator('#gallery-reject').isVisible());

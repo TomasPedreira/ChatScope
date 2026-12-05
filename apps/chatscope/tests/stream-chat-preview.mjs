@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const assets = new Set(["index.html", "app.js", "style.css", "dom_helpers.js",
+const assets = new Set(["index.html", "app.js", "style.css", "app-icon.svg", "tooltip_controller.js", "ui_help.js", "dom_helpers.js",
   "review_gallery_view.js", "clip_production_view.js", "subtitle_editor_view.js", "tauri_client.js", "fonts/InterVariable.woff2"]);
 const server = createServer(async (request, response) => {
   const file = request.url === "/" ? "index.html" : request.url.slice(1);
   if (!assets.has(file)) { response.writeHead(404); response.end(); return; }
   response.setHeader("Content-Type", file.endsWith(".js") ? "application/javascript"
-    : file.endsWith(".css") ? "text/css" : file.endsWith(".woff2") ? "font/woff2" : "text/html");
+    : file.endsWith(".css") ? "text/css" : file.endsWith(".svg") ? "image/svg+xml" : file.endsWith(".woff2") ? "font/woff2" : "text/html");
   response.end(await readFile(path.join(root, "ui", file)));
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));

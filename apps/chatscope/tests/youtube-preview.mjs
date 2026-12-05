@@ -10,9 +10,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const video = JSON.parse(await readFile(path.join(root,'tests/fixtures/youtube.json'),'utf8'));
 await mkdir(path.join(root,'artifacts'),{recursive:true});
 const server = createServer(async(req,res)=>{
-  const file = {'/':'index.html','/app.js':'app.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
+  const file = {'/':'index.html','/app.js':'app.js','/app-icon.svg':'app-icon.svg','/tooltip_controller.js':'tooltip_controller.js','/ui_help.js':'ui_help.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
   if(!file){res.writeHead(404);return res.end();}
-  res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/html');
+  res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.woff2')?'font/woff2':'text/html');
   res.end(await readFile(path.join(root,'ui',file)));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
