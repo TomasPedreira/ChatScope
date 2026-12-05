@@ -233,6 +233,8 @@ class LocalProduction(unittest.TestCase):
                     "language": None,
                     "task": "translate",
                     "vad_filter": True,
+                    "chunk_length": 25,
+                    "word_timestamps": True,
                 }
                 return iter(
                     [SimpleNamespace(start=-0.1, end=8, text="This is a caption test.")]

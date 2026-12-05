@@ -56,7 +56,7 @@ class CaptionContracts(unittest.TestCase):
             )
         self.assertEqual(
             call.call_args.kwargs,
-            {"language": "pt", "task": "translate", "vad_filter": True},
+            {"language": "pt", "task": "translate", "vad_filter": True, "chunk_length": 25, "word_timestamps": True},
         )
         self.assertEqual((result.source_language, result.language), ("pt", "en"))
 

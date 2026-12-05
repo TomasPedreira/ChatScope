@@ -583,6 +583,7 @@ $("capture-form").addEventListener("submit", async (event) => {
     boundaries: {
       mode: $("fusion-enabled").checked && $("adaptive-duration").checked ? "adaptive" : "fixed",
       minimumSeconds: Number($("clip-minimum").value),
+      preferredMinimumSeconds: Number($("clip-preferred-minimum").value),
       maximumSeconds: Number($("clip-duration").value),
       contextSeconds: Number($("clip-before").value),
     },

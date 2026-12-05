@@ -13,6 +13,30 @@ from pipeline.source_analysis import analyze_media_request
 
 
 class TranscriptEvidenceTests(unittest.TestCase):
+    def test_caption_transcription_uses_chunks_that_fit_word_alignment(self):
+        from pipeline.speech_transcriber import WhisperTranscriber
+        from pipeline.caption_models import CaptionProfile
+        calls = []
+        def transcribe(path, **options):
+            calls.append(options)
+            return iter([]), SimpleNamespace(language='en')
+        with patch('pipeline.speech_transcriber.load_whisper_model', return_value=SimpleNamespace(transcribe=transcribe)):
+            WhisperTranscriber().transcribe('speech.wav', CaptionProfile.from_dict({'sourceLanguage':'en','targetLanguage':'en'}))
+        self.assertLess(calls[0]['chunk_length'], 29.5)
+        self.assertEqual(calls[0]['task'], 'transcribe')
+        self.assertTrue(calls[0]['word_timestamps'])
+
+    def test_long_vad_caption_uses_actual_word_times_without_changing_text(self):
+        from pipeline.speech_transcriber import split_caption_segment
+        segment=SimpleNamespace(start=0,end=60,text='A complete sentence.',words=[
+            SimpleNamespace(start=1,end=2,word=' A'),
+            SimpleNamespace(start=30,end=31,word=' complete'),
+            SimpleNamespace(start=56,end=57,word=' sentence.'),
+        ])
+        cues=split_caption_segment(segment)
+        self.assertEqual([(cue.start_seconds,cue.end_seconds) for cue in cues],[(1,2),(30,31),(56,57)])
+        self.assertEqual(' '.join(cue.text for cue in cues),segment.text)
+
     def test_metadata_keeps_player_responses_for_caption_discovery(self):
         from pipeline.media_sources import YtDlpSource
         options = YtDlpSource('https://www.youtube.com/watch?v=ej-1Ji2YQHI', 'youtube').options(metadata=True)

@@ -45,20 +45,67 @@ pub(crate) async fn run_media_job(args: &[String]) -> Result<(), String> {
     )
     .map_err(|error| error.to_string())?;
     render_profile.validate()?;
-    let (source, analysis) = media_analysis::analyze_media_source_in(
-        &input.url,
-        job["start"].as_f64(),
-        job["end"].as_f64(),
-        &profile,
-        capture_seconds as u32,
-        render_profile.chat_profile.enabled,
-        Arc::new(AtomicBool::new(false)),
-        job["outputRoot"]
+    let output_root = job["outputRoot"]
+        .as_str()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(production_paths::daily_output_root);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (source, analysis) = if let Some(path) = job.get("analysisPath") {
+        let path = path
             .as_str()
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(production_paths::daily_output_root),
-    )
-    .await?;
+            .ok_or("analysisPath deve indicar um ficheiro JSON local.")?;
+        let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
+        if !metadata.is_file() || metadata.len() > 32 * 1024 * 1024 {
+            return Err("A análise guardada deve ser um ficheiro JSON até 32 MB.".into());
+        }
+        let cached: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        let source: crate::domain_models::MediaSource =
+            serde_json::from_value(cached["source"].clone()).map_err(|e| e.to_string())?;
+        if source.url != input.url
+            || ["start", "end"].iter().any(|key| {
+                job[*key].as_f64().is_some_and(|requested| {
+                    let actual = if *key == "start" {
+                        source.start
+                    } else {
+                        source.end.unwrap_or(f64::NAN)
+                    };
+                    !actual.is_finite() || (requested - actual).abs() > 0.001
+                })
+            })
+        {
+            return Err("A fonte ou intervalo não corresponde à análise guardada.".into());
+        }
+        let value = cached
+            .get("analysis")
+            .or_else(|| cached.get("video"))
+            .ok_or("Falta analysis/video no JSON guardado.")?;
+        let analysis = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        let mut analysis = media_analysis::rank_cached_analysis(
+            &source,
+            analysis,
+            &profile,
+            cancel,
+            output_root.clone(),
+        )
+        .await?;
+        analysis.evidence["reusedAnalysis"] =
+            serde_json::json!({"status":"available","path":path,"acquisitionRepeated":false});
+        (source, analysis)
+    } else {
+        media_analysis::analyze_media_source_in(
+            &input.url,
+            job["start"].as_f64(),
+            job["end"].as_f64(),
+            &profile,
+            capture_seconds as u32,
+            render_profile.chat_profile.enabled,
+            cancel,
+            output_root,
+        )
+        .await?
+    };
     let production = if job["produce"].as_bool().unwrap_or(false) {
         let mut manager = clip_production::ClipProductionManager::new(
             job["outputRoot"]

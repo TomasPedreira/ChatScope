@@ -60,7 +60,7 @@ try {
   assert.equal(await page.locator('#twitch-panel').isVisible(),false);
   assert.equal(await page.locator('.video-bin').count(),100);
   assert.equal(await page.locator('.highlight').count(),1);
-  assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,detection:{method:'mean_stddev',version:1,standardDeviationMultiplier:1.5,minimumContrast:0.02},fusion:{enabled:true,transcript:true,chat:true,minimumScore:.35,chatLagSeconds:null},boundaries:{mode:'adaptive',minimumSeconds:5,maximumSeconds:60,contextSeconds:40}});
+  assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,detection:{method:'mean_stddev',version:1,standardDeviationMultiplier:1.5,minimumContrast:0.02},fusion:{enabled:true,transcript:true,chat:true,minimumScore:.35,chatLagSeconds:null},boundaries:{mode:'adaptive',minimumSeconds:5,preferredMinimumSeconds:35,maximumSeconds:60,contextSeconds:40}});
   await page.locator('#review-reason').fill('Good setup and payoff');
   await page.locator('#review-approve').click();
   await page.waitForFunction(()=>window.scoperCalls.some(call=>call.name==='record_review'));

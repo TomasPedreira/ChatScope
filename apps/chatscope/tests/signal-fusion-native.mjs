@@ -1,7 +1,7 @@
 // Real CLI -> Rust fusion -> Python -> FFmpeg -> MP4 -> transactional review.
 // Synthetic local media only; no platform access, model downloads or desktop input.
 import {execFileSync, spawnSync} from 'node:child_process';
-import {readFile, writeFile, mkdir, stat} from 'node:fs/promises';
+import {readFile, writeFile, mkdir, stat, readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import path from 'node:path';
@@ -54,6 +54,25 @@ for(const clip of clips) {
   assert.equal(createHash('sha256').update(await readFile(clip.path)).digest('hex'),clip.sha256);
 }
 const sourceIdentity=document.source;
+// Re-rank saved private evidence and render with a new editorial policy, without acquisition.
+const cacheEntries=await readdir(path.join(outputRoot,'cache'),{withFileTypes:true});
+const cachedAnalysis=path.join(outputRoot,'cache',cacheEntries.find(entry=>entry.isDirectory()).name,'analysis.json');
+const reused=await run('reuse',{
+  url:pathToFileURL(source).href,start:0,end:55,produce:true,topic:'cached-fusion-test',analysisPath:cachedAnalysis,
+  clipProfile:{duration:20,beforePeak:12,fusion:{enabled:true,transcript:false,chat:false},boundaries:{mode:'adaptive',minimumSeconds:5,preferredMinimumSeconds:20,maximumSeconds:20,contextSeconds:12}},
+  renderProfile:{aspect:'9:16',fit:'pad',captions:false},
+});
+assert.equal(reused.video.evidence.reusedAnalysis.acquisitionRepeated,false);
+assert.equal(reused.production.clips.length,2);
+assert(reused.production.clips.every(clip=>clip.moment.scoring.boundaries.version===2));
+const invalidCached=JSON.parse(await readFile(cachedAnalysis,'utf8'));
+invalidCached.source.url='file:///different-source.mp4';
+const invalidCachedPath=path.join(folder,'wrong-source.json');
+await writeFile(invalidCachedPath,JSON.stringify(invalidCached));
+const invalidRequestPath=path.join(folder,'wrong-source-request.json');
+await writeFile(invalidRequestPath,JSON.stringify({url:pathToFileURL(source).href,analysisPath:invalidCachedPath,outputRoot,output:path.join(folder,'should-not-exist.json')}));
+const invalidRun=spawnSync(executable,['--media-job',invalidRequestPath],{cwd:root,windowsHide:true,encoding:'utf8',timeout:30000});
+assert.notEqual(invalidRun.status,0,'Cached evidence from another source must be rejected');
 await run('approve',{operation:'record',source:sourceIdentity,candidate:clips[0].moment,decision:'approved'},'--review-job');
 await run('approve-again',{operation:'record',source:sourceIdentity,candidate:clips[0].moment,decision:'approved'},'--review-job');
 await run('reject',{operation:'record',source:sourceIdentity,candidate:clips[1].moment,decision:'rejected',reason:'Synthetic negative review'},'--review-job');

@@ -49,12 +49,43 @@ pub async fn analyze_media_source_in(
     let result = run_media_worker(&request, cancel.clone(), 1800).await?;
     let source: MediaSource =
         serde_json::from_value(result["source"].clone()).map_err(|e| e.to_string())?;
-    let mut analysis: VideoAnalysis =
+    let analysis: VideoAnalysis =
         serde_json::from_value(result["analysis"].clone()).map_err(|e| e.to_string())?;
+    let analysis = rank_cached_analysis(
+        &source,
+        analysis,
+        profile,
+        cancel,
+        PathBuf::from(request["root"].as_str().unwrap()),
+    )
+    .await?;
+    Ok((source, analysis))
+}
+
+/// Reuse raw evidence and private cached masters when only the editorial policy changes.
+pub async fn rank_cached_analysis(
+    source: &MediaSource,
+    mut analysis: VideoAnalysis,
+    profile: &ClipProfile,
+    cancel: Arc<AtomicBool>,
+    output_root: PathBuf,
+) -> Result<VideoAnalysis, String> {
+    profile.validate()?;
     let bounds = TimeRange {
         start: source.start,
         end: source.end.ok_or("Falta o fim do intervalo.")?,
     };
+    if !bounds.start.is_finite()
+        || !bounds.end.is_finite()
+        || bounds.start < 0.0
+        || bounds.end <= bounds.start
+        || source
+            .duration
+            .is_some_and(|duration| !duration.is_finite() || duration < bounds.end)
+    {
+        return Err("Intervalo inválido na análise guardada.".into());
+    }
+    analysis.clip_profile = profile.clone();
     analysis.clip_candidates = match analysis.signal.as_str() {
         "audio_energy" => AudioEnergyDetector.detect(&analysis.points, bounds, profile),
         "youtube_heatmap" => HeatmapDetector.detect(&analysis.points, bounds, profile),
@@ -65,15 +96,15 @@ pub async fn analyze_media_source_in(
         crate::moment_detectors::detection_report(&analysis.points, profile);
     crate::signal_fusion::rank(&mut analysis, bounds, profile)?;
     // Record candidate sets for human evaluation; never train from unreviewed output.
-    let mut feedback_source = serde_json::to_value(&source).map_err(|e| e.to_string())?;
+    let mut feedback_source = serde_json::to_value(source).map_err(|e| e.to_string())?;
     if let Some(origin) = analysis.recording_started_at {
         feedback_source["recordingStartedAt"] = json!(origin);
     }
     let review_storage=run_media_worker(&json!({"action":"feedback","operation":"analysis","id":generate_job_id(),
-        "root":request["root"],"source":feedback_source,"candidates":analysis.clip_candidates,"profile":profile}), cancel, 30).await;
+        "root":output_root,"source":feedback_source,"candidates":analysis.clip_candidates,"profile":profile}), cancel, 30).await;
     analysis.evidence["reviewStorage"] = match review_storage {
         Ok(_) => json!({"status":"available"}),
         Err(error) => json!({"status":"unavailable","detail":error}),
     };
-    Ok((source, analysis))
+    Ok(analysis)
 }

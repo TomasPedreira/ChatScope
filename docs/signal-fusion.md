@@ -56,7 +56,9 @@ The correction applies **only to detection**. The official chat recording and it
 
 ## Adaptive duration
 
-The default `adaptive` mode segments transcript discourse units, keeps question/answer context and an immediate reaction together, and uses sentence endings and pauses for boundaries. Different independent events can create separate clips inside the same minute. Transcript-free boundaries use available activity valleys and are marked low confidence.
+The default `adaptive` mode treats a coherent interaction as the editorial unit. It may contain several questions, answers, jokes and reactions. Punctuation, a new question, a punchline or reaching the preferred length do not end it. Explicit topic resets or new greetings with supporting context, sustained pauses (six seconds by default) and the configured maximum can end an event. Setup and payoff stay together. These are conservative EN/PT discourse heuristics, not semantic understanding. Separate interactions can still produce separate clips inside a minute.
+
+`preferredMinimumSeconds` defaults to 35 as a soft context preference, independent of the hard `minimumSeconds` limit. It is not a target duration or a reason to split a continuing interaction. Transcript-backed candidates below that preference require a completed question/answer exchange with at least eight words; isolated short replies are omitted rather than padded with unrelated footage. This lexical check is an explainable heuristic, not proof of a punchline or semantic completeness. `rejectedIncompleteShortEvents` records those omissions. Complete isolated interactions may remain shorter. Context pre-roll is snapped to whole cues and bounded by the previous interaction; reaction padding stops before the next one. Transcript-free cuts preserve the requested setup instead of moving it forward to the nearest quiet sample. Optional pre-roll is dropped before truncating a payoff at the maximum duration. Boundary metadata is version 2.
 
 Minimum and maximum durations constrain valid cuts; they are not targets. Context completeness, payoff punctuation, event focus, boundary quality and non-speech ratio are recorded. Silence is not automatically classified as dead time. Candidates overlapping by at least 60% of the shorter interval are treated as duplicate cuts; smaller context overlaps are allowed. Fixed duration remains explicitly selectable for older workflows.
 
@@ -78,15 +80,18 @@ Minimum and maximum durations constrain valid cuts; they are not targets. Contex
   "boundaries": {
     "mode": "adaptive",
     "minimumSeconds": 5,
+    "preferredMinimumSeconds": 35,
     "maximumSeconds": 90,
-    "contextSeconds": 8,
-    "reactionSeconds": 2,
-    "eventGapSeconds": 2.5
+    "contextSeconds": 12,
+    "reactionSeconds": 3,
+    "eventGapSeconds": 6
   }
 }
 ```
 
 ## Review and evaluation
+
+For inexpensive policy iteration, `--media-job` also accepts `analysisPath`: the worker's saved `OUTPUT_ROOT/cache/ID/analysis.json`, or an exported source/video document. It validates source URL and interval identity, recalibrates the saved raw evidence with the new profile and skips acquisition/transcription. A private worker artifact retains cached master/chat paths, which can be reused for rendering when `outputRoot` is unchanged. Public exports intentionally omit those private paths and may require acquisition for rendering. Existing MP4s are preserved; use a distinct topic and delivery folder for comparisons. This does not train from feedback or imply that earlier cuts were individually rejected.
 
 Use the app to approve/reject a candidate or produced MP4. To annotate a missed moment, set its start/end and use **Registar momento perdido**. Decisions and reasons are stored in `OUTPUT_ROOT/feedback/reviews.sqlite3`, using transactions, stable source/interval identities, upserts and an append-only decision history. Live identity includes the recording origin so sessions from the same channel cannot share labels accidentally.
 

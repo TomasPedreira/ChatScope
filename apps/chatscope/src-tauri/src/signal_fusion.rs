@@ -47,6 +47,8 @@ impl Default for FusionProfile {
 pub struct BoundaryProfile {
     pub mode: String,
     pub minimum_seconds: f64,
+    /// Soft editorial preference; complete independent exchanges may be shorter.
+    pub preferred_minimum_seconds: f64,
     pub maximum_seconds: f64,
     pub context_seconds: f64,
     pub reaction_seconds: f64,
@@ -57,10 +59,11 @@ impl Default for BoundaryProfile {
         Self {
             mode: "adaptive".into(),
             minimum_seconds: 5.0,
+            preferred_minimum_seconds: 35.0,
             maximum_seconds: 90.0,
-            context_seconds: 8.0,
-            reaction_seconds: 2.0,
-            event_gap_seconds: 2.5,
+            context_seconds: 12.0,
+            reaction_seconds: 3.0,
+            event_gap_seconds: 6.0,
         }
     }
 }
@@ -89,6 +92,7 @@ pub fn validate_profiles(
     if !["adaptive", "fixed"].contains(&boundaries.mode.as_str())
         || [
             boundaries.minimum_seconds,
+            boundaries.preferred_minimum_seconds,
             boundaries.maximum_seconds,
             boundaries.context_seconds,
             boundaries.reaction_seconds,
@@ -97,6 +101,7 @@ pub fn validate_profiles(
         .iter()
         .any(|v| !v.is_finite())
         || !(5.0..=180.0).contains(&boundaries.minimum_seconds)
+        || !(5.0..=180.0).contains(&boundaries.preferred_minimum_seconds)
         || !(boundaries.minimum_seconds..=180.0).contains(&boundaries.maximum_seconds)
         || !(0.0..=60.0).contains(&boundaries.context_seconds)
         || !(0.0..=15.0).contains(&boundaries.reaction_seconds)
@@ -281,7 +286,91 @@ fn complete(text: &str) -> bool {
     text.trim_end().ends_with(['.', '!', '?', '…'])
 }
 
-/// Transcript discourse units keep question/answer context, split independent events at pauses.
+fn continues_context(text: &str) -> bool {
+    let text = text.trim().to_lowercase();
+    [
+        "and ",
+        "but ",
+        "because ",
+        "so ",
+        "then ",
+        "that ",
+        "it ",
+        "he ",
+        "she ",
+        "they ",
+        "yes",
+        "yeah",
+        "no,",
+        "well,",
+        "what do you mean",
+        "what about",
+        "how about",
+        "why is that",
+        "e ",
+        "mas ",
+        "porque ",
+        "então ",
+        "isso ",
+        "ele ",
+        "ela ",
+        "sim",
+        "não,",
+        "o que queres dizer",
+    ]
+    .iter()
+    .any(|prefix| text.starts_with(prefix))
+}
+
+fn starts_new_topic(text: &str) -> bool {
+    let text = text.trim().to_lowercase();
+    [
+        "hello",
+        "hi,",
+        "hi!",
+        "next ",
+        "next,",
+        "moving on",
+        "on another topic",
+        "let's move on",
+        "olá",
+        "próxima",
+        "próximo",
+        "a seguir",
+        "mudando de assunto",
+    ]
+    .iter()
+    .any(|prefix| text.starts_with(prefix))
+}
+
+fn reaction(text: &str) -> bool {
+    crate::twitch_chat::is_reaction(text)
+        || [
+            "[laughter]",
+            "[laughs]",
+            "[risos]",
+            "hahaha",
+            "haha",
+            "oh my god",
+        ]
+        .iter()
+        .any(|word| text.to_lowercase().contains(word))
+}
+
+fn complete_exchange<'a>(cues: impl Iterator<Item = &'a Cue>) -> bool {
+    let text = cues
+        .map(|cue| cue.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    complete(&text)
+        && !text.trim_end().ends_with('?')
+        && text.split_whitespace().count() >= 8
+        && text
+            .rsplit_once('?')
+            .is_some_and(|(_, answer)| answer.split_whitespace().count() >= 2)
+}
+
+/// A sentence is a cue, not an event. Group setup, exchange and reaction before cutting.
 fn transcript_events(cues: &[Cue], profile: &ClipProfile) -> Vec<(f64, f64)> {
     let mut events = vec![];
     let mut start = 0;
@@ -289,15 +378,37 @@ fn transcript_events(cues: &[Cue], profile: &ClipProfile) -> Vec<(f64, f64)> {
         let next = cues.get(i + 1);
         let question = cues[i].text.trim_end().ends_with('?');
         let followed_by_reaction = next.is_some_and(|n| {
-            n.start - cues[i].end < profile.boundaries.event_gap_seconds
-                && crate::twitch_chat::is_reaction(&n.text)
+            n.start - cues[i].end < profile.boundaries.event_gap_seconds && reaction(&n.text)
         });
-        let boundary = next
-            .is_none_or(|n| n.start - cues[i].end >= profile.boundaries.event_gap_seconds)
-            || (complete(&cues[i].text)
-                && !question
-                && !followed_by_reaction
-                && cues[i].end - cues[start].start >= profile.boundaries.minimum_seconds)
+        let duration = cues[i].end - cues[start].start;
+        let resolved_exchange = complete_exchange(cues[start..=i].iter());
+        let preferred = profile.boundaries.preferred_minimum_seconds.clamp(
+            profile.boundaries.minimum_seconds,
+            profile.boundaries.maximum_seconds,
+        );
+        let boundary = next.is_none()
+            || next.is_some_and(|n| {
+                let gap = n.start - cues[i].end;
+                let natural_pause = gap >= profile.boundaries.event_gap_seconds
+                    && !question
+                    && complete(&cues[i].text)
+                    && !continues_context(&n.text)
+                    && (duration >= preferred || resolved_exchange);
+                // Multiple questions and punchlines can belong to one interaction.
+                // Neither punctuation nor reaching the preferred length ends it.
+                let topic_reset = starts_new_topic(&n.text)
+                    && !question
+                    && complete(&cues[i].text)
+                    && (duration >= preferred || resolved_exchange || gap >= 1.0);
+                !followed_by_reaction
+                    && (topic_reset
+                        || natural_pause
+                        || gap
+                            >= profile
+                                .boundaries
+                                .context_seconds
+                                .max(profile.boundaries.event_gap_seconds))
+            })
             || next.is_some_and(|n| {
                 n.end - cues[start].start
                     > profile.boundaries.maximum_seconds - profile.boundaries.reaction_seconds
@@ -342,7 +453,29 @@ fn segment(
             distance(a).total_cmp(&distance(b))
         });
     let (mut start, mut end, method) = if let Some((s, e)) = event {
-        (*s - 0.25, *e + b.reaction_seconds, "transcript_boundaries")
+        let previous_end = events
+            .iter()
+            .filter(|(_, right)| *right <= *s)
+            .map(|(_, right)| *right)
+            .fold(bounds.start, f64::max);
+        let next_start = events
+            .iter()
+            .filter(|(left, _)| *left >= *e)
+            .map(|(left, _)| *left)
+            .fold(bounds.end, f64::min);
+        let mut left = (peak - b.context_seconds).min(*s - 0.25).max(previous_end);
+        // Never start halfway through a cue while adding the requested setup.
+        if let Some(cue) = cues
+            .iter()
+            .find(|c| c.start < left && c.end > left && c.start >= previous_end)
+        {
+            left = cue.start;
+        }
+        (
+            left,
+            (*e + b.reaction_seconds).min(next_start),
+            "transcript_context_v2",
+        )
     } else {
         let audio = tracks
             .iter()
@@ -354,7 +487,9 @@ fn segment(
             if let Some(p) = audio
                 .points
                 .iter()
-                .filter(|p| p.end_time <= peak && p.end_time >= s && p.value < audio.mean)
+                .filter(|p| {
+                    p.end_time <= s && p.end_time >= s - b.context_seconds && p.value < audio.mean
+                })
                 .max_by(|a, b| a.end_time.total_cmp(&b.end_time))
             {
                 s = p.end_time;
@@ -363,7 +498,7 @@ fn segment(
                 .points
                 .iter()
                 .filter(|p| {
-                    p.start_time > peak
+                    p.start_time >= peak + b.reaction_seconds
                         && p.start_time <= peak + b.maximum_seconds / 2.0
                         && p.value < audio.mean
                 })
@@ -379,10 +514,12 @@ fn segment(
     start = start.min(peak);
     end = end.max((peak + 0.1).min(bounds.end));
     if end - start > b.maximum_seconds {
-        start = (peak - b.context_seconds)
-            .max(start)
-            .min((end - b.maximum_seconds).max(start));
-        end = (start + b.maximum_seconds).min(bounds.end);
+        // Prefer dropping optional pre-roll over chopping off the payoff.
+        if end - b.maximum_seconds <= peak {
+            start = end - b.maximum_seconds;
+        } else {
+            end = (start + b.maximum_seconds).min(bounds.end);
+        }
     }
     let minimum = b.minimum_seconds.min(bounds.end - bounds.start);
     if end - start < minimum {
@@ -407,6 +544,7 @@ fn segment(
         .filter(|(s, e)| *s < end && *e > start)
         .count();
     let has_text = !overlapping.is_empty();
+    let standalone_exchange = complete_exchange(overlapping.iter().copied());
     let boundary_quality = if has_text {
         0.4 * if whole { 1.0 } else { 0.4 }
             + 0.35 * if payoff { 1.0 } else { 0.4 }
@@ -417,7 +555,7 @@ fn segment(
     (
         start,
         end,
-        json!({"method":method,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Heuristic boundary quality; non-speech is reported, not automatically treated as dead time."}),
+        json!({"version":2,"method":method,"preferredMinimumSeconds":b.preferred_minimum_seconds,"belowPreferredDuration":end-start < b.preferred_minimum_seconds,"standaloneExchange":standalone_exchange,"hasTranscript":has_text,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Context preference is soft: independent complete exchanges may be shorter. Metrics remain discourse heuristics."}),
     )
 }
 
@@ -524,11 +662,19 @@ pub fn rank(
     anchors.dedup_by(|a, b| (*a - *b).abs() < 0.5);
     let expected: f64 = profile.fusion.weights.values().sum();
     let mut candidates = vec![];
+    let mut incomplete_short_events = 0;
     for peak in anchors {
         if peak < bounds.start || peak >= bounds.end {
             continue;
         }
         let (start, end, boundaries) = segment(peak, &cues, &events, &tracks, bounds, profile);
+        if boundaries["hasTranscript"] == true
+            && boundaries["belowPreferredDuration"] == true
+            && boundaries["standaloneExchange"] != true
+        {
+            incomplete_short_events += 1;
+            continue;
+        }
         let mut numerator = 0.0;
         let mut denominator = 0.0;
         let mut scores = serde_json::Map::new();
@@ -575,13 +721,160 @@ pub fn rank(
         }
     }
     analysis.clip_candidates = selected;
-    analysis.evidence["fusionReport"] = json!({"version":1,"calibration":"duration_weighted_percentile_and_prominence_v1","minimumScore":profile.fusion.minimum_score,"weights":profile.fusion.weights,"chatLag":lag,"tracks":tracks.iter().map(|t|json!({"name":t.name,"mean":t.mean,"standardDeviation":t.deviation,"contrast":t.contrast,"quality":t.quality,"sampleCount":t.points.len()})).collect::<Vec<_>>(),"candidateCount":analysis.clip_candidates.len(),"boundaryMode":profile.boundaries.mode});
+    analysis.evidence["fusionReport"] = json!({"version":1,"boundaryVersion":2,"rejectedIncompleteShortEvents":incomplete_short_events,"calibration":"duration_weighted_percentile_and_prominence_v1","minimumScore":profile.fusion.minimum_score,"weights":profile.fusion.weights,"chatLag":lag,"tracks":tracks.iter().map(|t|json!({"name":t.name,"mean":t.mean,"standardDeviation":t.deviation,"contrast":t.contrast,"quality":t.quality,"sampleCount":t.points.len()})).collect::<Vec<_>>(),"candidateCount":analysis.clip_candidates.len(),"boundaryMode":profile.boundaries.mode});
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sentence_punctuation_does_not_turn_each_line_into_a_clip() {
+        let profile = ClipProfile::default();
+        let cues = vec![
+            Cue {
+                start: 2.0,
+                end: 7.0,
+                text: "There is some setup to this story.".into(),
+            },
+            Cue {
+                start: 7.0,
+                end: 12.0,
+                text: "But he had a different plan.".into(),
+            },
+            Cue {
+                start: 12.0,
+                end: 17.0,
+                text: "Then everything started going wrong.".into(),
+            },
+            Cue {
+                start: 17.0,
+                end: 23.0,
+                text: "So he tried the obvious solution.".into(),
+            },
+            Cue {
+                start: 23.0,
+                end: 29.0,
+                text: "And that made the ending even funnier!".into(),
+            },
+        ];
+        let events = transcript_events(&cues, &profile);
+        assert_eq!(events, vec![(2.0, 29.0)]);
+        let (start, end, metadata) = segment(
+            24.0,
+            &cues,
+            &events,
+            &[],
+            TimeRange {
+                start: 0.0,
+                end: 40.0,
+            },
+            &profile,
+        );
+        assert!(start <= 2.0 && end >= 29.0);
+        assert_eq!(metadata["version"], 2);
+    }
+
+    #[test]
+    fn an_isolated_short_reply_is_not_a_standalone_moment() {
+        let profile = ClipProfile::default();
+        let mut value = analysis(
+            json!([{"name":"audio","quality":0.9,"points":points(60,&[(40,42,0.9)])}]),
+            json!([{"start":40,"end":42,"text":"Yeah, exactly."}]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(value.clip_candidates.is_empty());
+        assert!(
+            value.evidence["fusionReport"]["rejectedIncompleteShortEvents"]
+                .as_u64()
+                .unwrap()
+                > 0
+        );
+    }
+
+    #[test]
+    fn audio_valley_cannot_remove_the_requested_setup() {
+        let profile = ClipProfile::default();
+        let track = CalibratedTrack::new(
+            Track {
+                name: "audio".into(),
+                points: points(60, &[(20, 25, 0.9)]),
+                quality: 0.9,
+            },
+            &profile,
+        )
+        .unwrap();
+        let (start, end, _) = segment(
+            20.5,
+            &[],
+            &[],
+            &[track],
+            TimeRange {
+                start: 0.0,
+                end: 60.0,
+            },
+            &profile,
+        );
+        assert!(start <= 20.5 - profile.boundaries.context_seconds);
+        assert!(end >= 25.0);
+    }
+
+    #[test]
+    fn complete_independent_exchanges_may_remain_below_the_soft_preference() {
+        let profile = ClipProfile::default();
+        let cues = vec![
+            Cue {
+                start: 3.0,
+                end: 6.0,
+                text: "Why is that funny?".into(),
+            },
+            Cue {
+                start: 6.0,
+                end: 10.0,
+                text: "Because it was the wrong person!".into(),
+            },
+            Cue {
+                start: 20.0,
+                end: 23.0,
+                text: "What was the price?".into(),
+            },
+            Cue {
+                start: 23.0,
+                end: 28.0,
+                text: "It was free!".into(),
+            },
+        ];
+        assert_eq!(
+            transcript_events(&cues, &profile),
+            vec![(3.0, 10.0), (20.0, 28.0)]
+        );
+        let (start, end, _) = segment(
+            7.0,
+            &cues,
+            &transcript_events(&cues, &profile),
+            &[],
+            TimeRange {
+                start: 0.0,
+                end: 40.0,
+            },
+            &profile,
+        );
+        assert!(end - start < profile.boundaries.preferred_minimum_seconds);
+        assert!(
+            end <= 20.0,
+            "Do not end halfway through the next independent question"
+        );
+    }
     fn points(length: usize, spikes: &[(usize, usize, f64)]) -> Vec<SignalPoint> {
         (0..length)
             .map(|i| SignalPoint {
@@ -776,7 +1069,7 @@ mod tests {
     }
 
     #[test]
-    fn adjacent_independent_events_survive_small_context_overlaps() {
+    fn adjacent_question_answer_pairs_stay_in_one_interaction() {
         let profile = ClipProfile::default();
         let mut value = analysis(
             json!([{"name":"audio","quality":0.9,"points":points(40,&[(10,12,0.9),(24,26,0.85)])},{"name":"transcript","quality":0.9,"points":points(40,&[(6,16,0.8),(18,28,0.85)])}]),
@@ -792,7 +1085,8 @@ mod tests {
             &profile,
         )
         .unwrap();
-        assert_eq!(value.clip_candidates.len(), 2);
+        assert_eq!(value.clip_candidates.len(), 1);
+        assert!(value.clip_candidates[0].start <= 6.0 && value.clip_candidates[0].end >= 28.0);
     }
 
     #[test]
