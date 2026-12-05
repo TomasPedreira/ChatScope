@@ -15,6 +15,7 @@ mod session_exports;
 mod signal_fusion;
 mod source_links;
 mod source_providers;
+mod subtitle_editor;
 mod twitch_chat;
 #[cfg(test)]
 mod youtube_heatmap_tests;
@@ -23,6 +24,16 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "--subtitle-job") {
+        if let Err(error) = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(cli::run_subtitle_job(&args))
+        {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.get(1).is_some_and(|s| s == "--review-job") {
         if let Err(error) = tokio::runtime::Runtime::new()
             .unwrap()
@@ -64,6 +75,10 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .manage(
+            Arc::new(Mutex::new(subtitle_editor::SubtitleEditor::default()))
+                as subtitle_editor::SharedSubtitleEditor,
+        )
         .setup(|app| {
             // A separate hidden WebView2 instance can be tested over CDP without
             // injecting mouse/keyboard input or activating the user's desktop.
@@ -98,7 +113,12 @@ fn main() {
             commands::analysis::pick_media_source,
             commands::analysis::pick_chat_archive,
             commands::review::record_review,
-            commands::review::get_review_metrics
+            commands::review::get_review_metrics,
+            commands::subtitles::open_clip_subtitles,
+            commands::subtitles::save_clip_subtitles,
+            commands::subtitles::render_clip_subtitles,
+            commands::subtitles::cancel_subtitle_render,
+            commands::subtitles::export_clip_subtitles
         ])
         .run(tauri::generate_context!())
         .expect("Não foi possível iniciar o ChatScope");

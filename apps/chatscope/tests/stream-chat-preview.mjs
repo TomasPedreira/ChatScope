@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const assets = new Set(["index.html", "app.js", "style.css", "dom_helpers.js",
-  "clip_production_view.js", "tauri_client.js", "fonts/InterVariable.woff2"]);
+  "clip_production_view.js", "subtitle_editor_view.js", "tauri_client.js", "fonts/InterVariable.woff2"]);
 const server = createServer(async (request, response) => {
   const file = request.url === "/" ? "index.html" : request.url.slice(1);
   if (!assets.has(file)) { response.writeHead(404); response.end(); return; }

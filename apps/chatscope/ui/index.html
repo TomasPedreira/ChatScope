@@ -87,6 +87,7 @@
         </div><p>Vídeo em cima e painel oficial em baixo, com alturas iguais e o conjunto centrado. Ativa antes de gravar uma live. Nos VODs, é necessário um replay oficial acessível ou uma gravação original importada. Arquivos de mensagens e temas reconstruídos não são aceites.</p></details>
         <label>Tema <input id="render-topic" value="geral" maxlength="48" pattern="[a-zA-Z0-9_-]+"></label>
         <button id="open-output" type="button">Pasta dos clips ↗</button>
+        <button id="open-subtitle-clip" type="button">Abrir clip para editar legendas</button>
       </div>
       <div class="render-controls">
         <label>Corte <input id="render-start" placeholder="00:00" aria-label="Início do corte"></label><span>—</span><input id="render-end" placeholder="00:30" aria-label="Fim do corte">
@@ -101,4 +102,11 @@
     <footer class="export-bar"><div class="export-note"><span id="export-note">Sessão em memória · exporta antes de fechar</span></div><div class="export-actions"><span>Sessão completa</span><button id="export-csv" disabled>CSV<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button><button id="export-json" disabled>JSON<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button></div></footer>
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
+  <dialog id="subtitle-editor" aria-labelledby="subtitle-editor-heading">
+    <header class="subtitle-editor-heading"><div><h2 id="subtitle-editor-heading">Editar legendas</h2><p id="subtitle-title"></p></div><button id="subtitle-close" type="button" aria-label="Fechar editor de legendas">Fechar</button></header>
+    <p id="subtitle-language"></p>
+    <div class="subtitle-editor-body"><section class="subtitle-preview-panel"><video id="subtitle-preview" controls preload="metadata"></video><p id="subtitle-preview-label"></p><div class="subtitle-actions"><button id="subtitle-opened" type="button">Clip aberto</button><button id="subtitle-latest" type="button" class="hidden">Última versão corrigida</button></div></section><section id="subtitle-segments" aria-label="Texto das legendas por segmento"></section></div>
+    <p id="subtitle-status" role="status" aria-live="polite"></p>
+    <footer class="subtitle-actions"><span id="subtitle-draft-state"></span><button id="subtitle-restore" type="button">Repor transcrição inicial</button><button id="subtitle-reload" type="button">Recarregar</button><button id="subtitle-export" type="button">Exportar SRT</button><button id="subtitle-save" type="button">Guardar rascunho</button><button id="subtitle-render" type="button">Gerar MP4 corrigido</button><button id="subtitle-cancel" type="button" class="hidden">Cancelar geração</button></footer>
+  </dialog>
 </body></html>

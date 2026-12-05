@@ -5,8 +5,10 @@ import {
   showToast,
 } from "./dom_helpers.js";
 import { invokeTauriCommand } from "./tauri_client.js";
+import { getSubtitleEditor } from "./subtitle_editor_view.js";
 
 export function createClipProductionView(getSessionSnapshot) {
+  const subtitleEditor=getSubtitleEditor();
   let isProductionRunning = false;
   let lastProductionSignature = "";
   let chatArchivePath = null;
@@ -100,6 +102,11 @@ export function createClipProductionView(getSessionSnapshot) {
               ),
             );
             row.append(open);
+            if(clip.captions?.status==='ready'){
+              const edit=createTextElement('button','edit-subtitles','Editar legendas');
+              edit.type='button';edit.addEventListener('click',()=>subtitleEditor.open({index,jobId:job.id}));
+              row.append(edit);
+            }
             for (const [decision,label] of [["approved","Aprovar"],["rejected","Rejeitar"]]) {
               const review=createTextElement("button","",label);
               review.type="button";
@@ -199,6 +206,7 @@ export function createClipProductionView(getSessionSnapshot) {
     "change",
     updateCaptionLanguageControls,
   );
+  updateCaptionLanguageControls();
   $("render-retry").addEventListener("click", () =>
     invokeTauriCommand("retry_production")
       .then(refreshProductionState)

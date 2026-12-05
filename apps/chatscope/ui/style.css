@@ -35,6 +35,27 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round
 .production-clip { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding-top: 6px; overflow-wrap: anywhere; }
 .production-clip span { min-width: 0; }
 .production-clip button { flex-shrink: 0; }
+.production-clip { flex-wrap: wrap; }
+#subtitle-editor { width: min(1120px,96vw); height: min(850px,92vh); padding: 18px; color: #d7dce4; background: #191d23; border: 1px solid #4c5e79; border-radius: 8px; overflow: hidden; }
+#subtitle-editor[open] { display: flex; flex-direction: column; gap: 10px; }
+#subtitle-editor::backdrop { background: #000b; }
+#subtitle-editor h2,#subtitle-editor p { margin: 0; overflow-wrap: anywhere; }
+.subtitle-editor-heading { display: flex; justify-content: space-between; gap: 16px; }
+.subtitle-editor-heading h2 { font-size: 19px; margin-bottom: 5px !important; }
+#subtitle-editor button { color: #d7dce4; background: #272e38; border: 1px solid #4c5e79; padding: 7px 10px; border-radius: 4px; font: inherit; }
+#subtitle-language,#subtitle-preview-label,#subtitle-status { color: #a9b5c5; font-size: 12px; }
+#subtitle-status.error { color: #ffaaa4; }
+.subtitle-editor-body { display: grid; grid-template-columns: minmax(200px,32%) minmax(0,1fr); gap: 16px; min-height: 0; flex: 1; }
+.subtitle-preview-panel { min-height: 0; display: flex; flex-direction: column; gap: 9px; }
+#subtitle-preview { width: 100%; min-height: 0; flex: 1; object-fit: contain; background: #07090c; }
+#subtitle-segments { min-width: 0; overflow-y: auto; padding: 3px; }
+.subtitle-segment { display: grid; grid-template-columns: 115px minmax(0,1fr); gap: 9px; margin-bottom: 10px; padding: 6px; border: 1px solid transparent; border-radius: 5px; }
+.subtitle-segment.active { border-color: #b2d78e; }
+.subtitle-segment textarea { width: 100%; min-height: 65px; resize: vertical; color: #edf1f7; background: #11151a; border: 1px solid #4c5e79; border-radius: 4px; padding: 9px; font: inherit; line-height: 1.5; }
+#subtitle-editor .subtitle-time { align-self: start; color: #b5c6e2; font-family: var(--mono); font-size: 11px; }
+.subtitle-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; flex-shrink: 0; }
+#subtitle-draft-state { margin-right: auto; }
+#subtitle-editor #subtitle-render { color: #15200f; background: var(--accent); }
 .app-header { height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--border); background: #1a1c21; user-select: none; }
 .app-title { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #929dab; }
 .app-title strong { color: #e5e9ee; font-size: 13px; font-weight: 600; letter-spacing: -.2px; }

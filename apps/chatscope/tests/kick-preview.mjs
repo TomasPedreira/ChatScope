@@ -7,7 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const server=createServer(async(req,res)=>{
-  const file={'/':'index.html','/app.js':'app.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
+  const file={'/':'index.html','/app.js':'app.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
   if(!file){res.writeHead(404);return res.end();}
   res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/html');
   res.end(await readFile(path.join(root,'ui',file)));
@@ -44,6 +44,8 @@ try{
   const call=await page.evaluate(()=>window.kickCalls.find(c=>c.name==='create_clips'));
   assert.equal(call.args.start,'2');assert.equal(call.args.end,'7');assert.equal(call.args.renderProfile.aspect,'9:16');
   assert.equal(call.args.renderProfile.captionProfile.targetLanguage,'en');
+  assert.equal(await page.locator('#caption-source-language').isEnabled(),true);
+  await page.locator('#render-captions').uncheck();
   assert.equal(await page.locator('#caption-source-language').isDisabled(),true);
   await page.locator('#render-captions').check();await page.locator('#caption-source-language').selectOption('pt');await page.locator('#render-selection').click();
   const captionCall=await page.evaluate(()=>window.kickCalls.filter(c=>c.name==='create_clips').at(-1));
