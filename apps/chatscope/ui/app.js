@@ -7,6 +7,8 @@ import {
 } from "./dom_helpers.js";
 import { invokeTauriCommand } from "./tauri_client.js";
 import { createClipProductionView } from "./clip_production_view.js";
+import { createReviewGallery } from "./review_gallery_view.js";
+createReviewGallery();
 
 function showReviewMetrics(metrics) {
   const counts=metrics.counts || {};
@@ -22,7 +24,7 @@ async function saveReview(decision, candidate, productionIndex) {
     candidate=(sessionSnapshot.moments || []).find(item=>Math.abs(item.start-start)<0.001 && Math.abs(item.end-end)<0.001)
       || {start,end,peak:(start+end)/2,strength:0,signal:"human_annotation",reason:"Intervalo revisto manualmente"};
   }
-  const result=await invokeTauriCommand("record_review",{candidate,decision,reason:$("review-reason").value,productionIndex});
+  const result=await invokeTauriCommand("record_review",{candidate,decision,reason:$("review-reason").value,category:$("review-category").value,productionIndex});
   showReviewMetrics(result.metrics);
   showToast("Decisão guardada");
 }
@@ -743,6 +745,7 @@ for (const format of ["json", "csv"])
 document.addEventListener("keydown", (event) => {
   if (
     event.ctrlKey &&
+    !document.querySelector('dialog[open]') &&
     event.key === "Enter" &&
     !$("start").classList.contains("hidden")
   ) {

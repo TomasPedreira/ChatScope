@@ -17,6 +17,7 @@ pub struct FusionProfile {
     pub audio: bool,
     pub transcript_model: String,
     pub weights: BTreeMap<String, f64>,
+    pub use_review_weights: bool,
     pub minimum_score: f64,
     pub chat_lag_seconds: Option<f64>,
     pub maximum_chat_lag_seconds: u32,
@@ -29,6 +30,7 @@ impl Default for FusionProfile {
             chat: true,
             audio: true,
             transcript_model: "small".into(),
+            use_review_weights: true,
             weights: [
                 ("heatmap".into(), 0.35),
                 ("chat".into(), 0.25),

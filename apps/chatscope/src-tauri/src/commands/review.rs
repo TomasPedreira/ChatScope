@@ -4,6 +4,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, atomic::AtomicBool};
+use tauri::Manager;
 use tauri::State;
 
 fn same_interval(expected: &Value, submitted: &Value) -> bool {
@@ -20,6 +21,7 @@ pub(crate) async fn record_review(
     candidate: Value,
     decision: String,
     reason: Option<String>,
+    category: Option<String>,
     production_index: Option<usize>,
     state: State<'_, SharedAnalysisSession>,
     production: State<'_, SharedClipProduction>,
@@ -78,11 +80,19 @@ pub(crate) async fn record_review(
         } else if let Some(origin) = session.started_at_utc {
             source["recordingStartedAt"] = json!(origin);
         }
-        (
-            source,
-            session.clip_candidates(),
-            session.clip_profile.clone(),
-        )
+        let trusted_candidates = session.clip_candidates();
+        let trusted = trusted_candidates.iter().find_map(|value| {
+            let value = serde_json::to_value(value).ok()?;
+            same_interval(&value, &candidate).then_some(value)
+        });
+        if let Some(value) = trusted {
+            candidate = value;
+        } else {
+            // Manual annotations can report missed cuts, but cannot supply
+            // fabricated signal evidence for automatic weight fitting.
+            candidate["scoring"] = Value::Null;
+        }
+        (source, trusted_candidates, session.clip_profile.clone())
     };
     let root = {
         production
@@ -91,8 +101,49 @@ pub(crate) async fn record_review(
             .output_root
             .clone()
     };
+    let root = crate::production_paths::calibration_root(&root);
     run_media_worker(&json!({"action":"feedback","operation":"analysis","id":generate_job_id(),"root":root,"source":source,"candidates":candidates,"profile":profile}),Arc::new(AtomicBool::new(false)),30).await?;
-    run_media_worker(&json!({"action":"feedback","operation":"record","id":generate_job_id(),"root":root,"source":source,"candidate":candidate,"decision":decision,"reason":reason.unwrap_or_default()}),Arc::new(AtomicBool::new(false)),30).await
+    run_media_worker(&json!({"action":"feedback","operation":"record","id":generate_job_id(),"root":root,"source":source,"candidate":candidate,"decision":decision,"category":category.unwrap_or_else(||"unspecified".into()),"reason":reason.unwrap_or_default()}),Arc::new(AtomicBool::new(false)),30).await
+}
+
+#[tauri::command]
+pub(crate) async fn review_gallery(
+    operation: String,
+    date: Option<String>,
+    item_id: Option<String>,
+    decision: Option<String>,
+    category: Option<String>,
+    reason: Option<String>,
+    enabled: Option<bool>,
+    production: State<'_, SharedClipProduction>,
+    app: tauri::AppHandle,
+) -> Result<Value, String> {
+    if !["list", "open", "record", "toggle", "rollback"].contains(&operation.as_str()) {
+        return Err("Operação de revisão inválida.".into());
+    }
+    let root = production
+        .lock()
+        .map_err(|_| "Produção indisponível.")?
+        .output_root
+        .clone();
+    let root = crate::production_paths::calibration_root(&root);
+    let media_root = if std::env::args().any(|arg| arg == "--isolated-test") {
+        root.clone()
+    } else {
+        root.parent().unwrap_or(&root).to_path_buf()
+    };
+    let request = json!({"action":"feedback","operation":format!("gallery_{operation}"),"id":generate_job_id(),
+        "root":root,"mediaRoot":media_root,"date":date.unwrap_or_else(||chrono::Local::now().format("%Y-%m-%d").to_string()),
+        "itemId":item_id,"decision":decision,"category":category.unwrap_or_else(||"unspecified".into()),"reason":reason.unwrap_or_default(),"enabled":enabled});
+    let result = run_media_worker(&request, Arc::new(AtomicBool::new(false)), 60).await?;
+    if operation == "open" {
+        if let Some(path) = result["path"].as_str() {
+            app.asset_protocol_scope()
+                .allow_file(path)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

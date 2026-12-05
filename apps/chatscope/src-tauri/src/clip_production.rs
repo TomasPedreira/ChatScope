@@ -100,6 +100,7 @@ pub fn build_render_job_request(
     render_profile: RenderProfile,
     topic: &str,
 ) -> Result<Value, String> {
+    let clip_profile = analysis.map_or(clip_profile, |value| &value.clip_profile);
     render_profile.validate()?;
     clip_profile.validate()?;
     if topic.is_empty()

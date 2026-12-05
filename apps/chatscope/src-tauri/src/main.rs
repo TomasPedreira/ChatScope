@@ -114,6 +114,7 @@ fn main() {
             commands::analysis::pick_chat_archive,
             commands::review::record_review,
             commands::review::get_review_metrics,
+            commands::review::review_gallery,
             commands::subtitles::open_clip_subtitles,
             commands::subtitles::save_clip_subtitles,
             commands::subtitles::render_clip_subtitles,

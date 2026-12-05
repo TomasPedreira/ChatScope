@@ -65,13 +65,17 @@ class FeedbackStore:
         with self.connect() as db:
             db.execute("INSERT OR REPLACE INTO analysis_windows VALUES (?,?,?)", (analysis_window_key(source), key, json.dumps(payload, allow_nan=False)))
 
-    def record(self, source, candidate, decision, reason=""):
+    def record(self, source, candidate, decision, reason="", category="unspecified"):
         if decision not in ("approved", "rejected", "missed") or not isinstance(reason, str) or len(reason) > 2000:
             raise ValueError("Decisão de revisão inválida.")
+        if category not in ("selection", "context", "duration", "captions", "production", "duplicate", "unspecified"):
+            raise ValueError("Categoria de revisão inválida.")
+        if decision == "approved":
+            category = "selection"
         identity = interval_key(source, candidate)
         if candidate["start"] < source.get("start", 0) - .001 or candidate["end"] > (source.get("end") or source.get("duration") or float("inf")) + .001:
             raise ValueError("A revisão está fora do intervalo analisado.")
-        payload = {"id": identity, "source": source, "candidate": candidate, "decision": decision, "reason": reason,
+        payload = {"id": identity, "source": source, "candidate": candidate, "decision": decision, "reason": reason, "category": category,
                    "policyVersion": (candidate.get("scoring") or {}).get("version"), "updatedAt": datetime.now(timezone.utc).isoformat()}
         encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
         if len(encoded.encode()) > 256000:
@@ -80,7 +84,7 @@ class FeedbackStore:
             previous = db.execute("SELECT payload FROM reviews WHERE id=?", (identity,)).fetchone()
             if previous:
                 old = json.loads(previous[0])
-                if old["decision"] == decision and old["reason"] == reason:
+                if old["decision"] == decision and old["reason"] == reason and old.get("category", "unspecified") == category:
                     return old
             db.execute("INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?,?)", (identity, source_key(source), str(source["kind"]), decision, reason, encoded, payload["updatedAt"]))
             db.execute("INSERT INTO history(review_id,payload,created) VALUES (?,?,?)", (identity, encoded, payload["updatedAt"]))
@@ -91,6 +95,10 @@ class FeedbackStore:
         with self.connect() as db:
             records = [json.loads(row[0]) for row in db.execute("SELECT payload FROM reviews" + where + " ORDER BY updated ASC", values)]
             analyses = [json.loads(row[0]) for row in db.execute("SELECT payload FROM analysis_windows" + where, values)]
+            automatic = True
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='learning_settings'").fetchone():
+                setting = db.execute("SELECT enabled FROM learning_settings WHERE id=1").fetchone()
+                automatic = bool(setting[0]) if setting else True
         counts = {decision: sum(item["decision"] == decision for item in records) for decision in ("approved", "rejected", "missed")}
         reviewed = counts["approved"] + counts["rejected"]
         detected = [c for analysis in analyses for c in analysis["candidates"]]
@@ -122,16 +130,24 @@ class FeedbackStore:
                 "labeledMomentRecall": matched / len(positives) if positives else None,
                 "recallDetail": "Limited to human-labeled positives; not recall over the entire video.",
                 "recordCount": len(records),
+                "rejectionsByCategory": {category: sum(r["decision"] == "rejected" and r.get("category", "unspecified") == category for r in records) for category in ("selection", "context", "duration", "captions", "production", "duplicate", "unspecified")},
                 "recentReviews": [{"id":r["id"],"sourceId":r["source"]["id"],"decision":r["decision"],"start":r["candidate"]["start"],"end":r["candidate"]["end"],"reason":r["reason"]} for r in records[-50:]],
-                "calibrationAutomatic": False}
+                "calibrationAutomatic": automatic}
 
 
 def feedback_request(request):
     store = FeedbackStore(request["root"])
     operation = request.get("operation", "metrics")
+    if operation.startswith("gallery_"):
+        from .review_catalog import gallery_request
+        return gallery_request(request, store)
+    if operation == "resolve_weights":
+        from .review_calibration import WeightCalibrator
+        return WeightCalibrator(store).resolve(request["source"], request["weights"])
     if operation == "record":
-        label = store.record(request["source"], request["candidate"], request["decision"], request.get("reason", ""))
-        return {"label": label, "metrics": store.metrics(request["source"])}
+        label = store.record(request["source"], request["candidate"], request["decision"], request.get("reason", ""), request.get("category", "unspecified"))
+        from .review_calibration import safe_evaluate
+        return {"label": label, "metrics": store.metrics(request["source"]), "learning": safe_evaluate(store, request["source"])}
     if operation == "analysis":
         store.record_analysis(request["source"], request["candidates"], request["profile"])
         return store.metrics(request["source"])

@@ -71,6 +71,29 @@ pub async fn rank_cached_analysis(
     output_root: PathBuf,
 ) -> Result<VideoAnalysis, String> {
     profile.validate()?;
+    let mut effective_profile = profile.clone();
+    let review_root = crate::production_paths::calibration_root(&output_root);
+    let learning = if profile.fusion.use_review_weights && profile.fusion.enabled {
+        match run_media_worker(
+            &json!({"action":"feedback","operation":"resolve_weights","id":generate_job_id(),
+            "root":review_root,"source":source,"weights":profile.fusion.weights}),
+            cancel.clone(),
+            30,
+        )
+        .await
+        {
+            Ok(result) => {
+                effective_profile.fusion.weights =
+                    serde_json::from_value(result["weights"].clone()).map_err(|e| e.to_string())?;
+                effective_profile.validate()?;
+                result
+            }
+            Err(error) => json!({"applied":false,"status":"unavailable","detail":error}),
+        }
+    } else {
+        json!({"applied":false,"status":"disabled_in_profile"})
+    };
+    let profile = &effective_profile;
     let bounds = TimeRange {
         start: source.start,
         end: source.end.ok_or("Falta o fim do intervalo.")?,
@@ -95,13 +118,19 @@ pub async fn rank_cached_analysis(
     analysis.detection_report =
         crate::moment_detectors::detection_report(&analysis.points, profile);
     crate::signal_fusion::rank(&mut analysis, bounds, profile)?;
+    analysis.evidence["reviewWeights"] = learning.clone();
+    for candidate in &mut analysis.clip_candidates {
+        if let Some(scoring) = candidate.scoring.as_mut() {
+            scoring["reviewWeights"] = learning.clone();
+        }
+    }
     // Record candidate sets for human evaluation; never train from unreviewed output.
     let mut feedback_source = serde_json::to_value(source).map_err(|e| e.to_string())?;
     if let Some(origin) = analysis.recording_started_at {
         feedback_source["recordingStartedAt"] = json!(origin);
     }
     let review_storage=run_media_worker(&json!({"action":"feedback","operation":"analysis","id":generate_job_id(),
-        "root":output_root,"source":feedback_source,"candidates":analysis.clip_candidates,"profile":profile}), cancel, 30).await;
+        "root":review_root,"source":feedback_source,"candidates":analysis.clip_candidates,"profile":profile}), cancel, 30).await;
     analysis.evidence["reviewStorage"] = match review_storage {
         Ok(_) => json!({"status":"available"}),
         Err(error) => json!({"status":"unavailable","detail":error}),

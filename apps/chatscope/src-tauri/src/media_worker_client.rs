@@ -33,6 +33,14 @@ fn prepare_worker_runtime(root: &Path) -> Result<PathBuf, String> {
             include_str!("../../pipeline/review_feedback.py"),
         ),
         (
+            "review_calibration.py",
+            include_str!("../../pipeline/review_calibration.py"),
+        ),
+        (
+            "review_catalog.py",
+            include_str!("../../pipeline/review_catalog.py"),
+        ),
+        (
             "native_chat_recording.py",
             include_str!("../../pipeline/native_chat_recording.py"),
         ),

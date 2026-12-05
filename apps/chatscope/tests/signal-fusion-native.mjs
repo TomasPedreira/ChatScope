@@ -57,6 +57,22 @@ const sourceIdentity=document.source;
 // Re-rank saved private evidence and render with a new editorial policy, without acquisition.
 const cacheEntries=await readdir(path.join(outputRoot,'cache'),{withFileTypes:true});
 const cachedAnalysis=path.join(outputRoot,'cache',cacheEntries.find(entry=>entry.isDirectory()).name,'analysis.json');
+// Seed explicit synthetic preferences only in this test's isolated store.
+const learned=JSON.parse(execFileSync(python,['-c',String.raw`
+import sys,json
+from pipeline.review_feedback import FeedbackStore
+from pipeline.review_calibration import WeightCalibrator
+store=FeedbackStore(sys.argv[1])
+for identity in ('train-a','train-b','train-c'):
+    source={'id':identity,'kind':'local'}
+    for i in range(12):
+        approved=i%2==0
+        values={'heatmap':.9 if approved else .1,'audio':.1 if approved else .9,'transcript':.5}
+        scoring={'version':1,'boundaries':{'version':2},'signalScores':{n:{'calibrated':v,'quality':.8,'coverage':1} for n,v in values.items()}}
+        store.record(source,{'start':i*30,'end':i*30+20,'scoring':scoring},'approved' if approved else 'rejected',category='selection')
+print(json.dumps(WeightCalibrator(store).evaluate(source)))
+`,outputRoot],{cwd:root,windowsHide:true,encoding:'utf8'}));
+assert.equal(learned.status,'activated');
 const reused=await run('reuse',{
   url:pathToFileURL(source).href,start:0,end:55,produce:true,topic:'cached-fusion-test',analysisPath:cachedAnalysis,
   clipProfile:{duration:20,beforePeak:12,fusion:{enabled:true,transcript:false,chat:false},boundaries:{mode:'adaptive',minimumSeconds:5,preferredMinimumSeconds:20,maximumSeconds:20,contextSeconds:12}},
@@ -65,6 +81,12 @@ const reused=await run('reuse',{
 assert.equal(reused.video.evidence.reusedAnalysis.acquisitionRepeated,false);
 assert.equal(reused.production.clips.length,2);
 assert(reused.production.clips.every(clip=>clip.moment.scoring.boundaries.version===2));
+assert.equal(reused.video.evidence.reviewWeights.version,learned.version);
+for(const name of Object.keys(learned.weights)){
+  assert(Math.abs(reused.video.clipProfile.fusion.weights[name]-learned.weights[name])<1e-12);
+  assert(Math.abs(reused.production.clipProfile.fusion.weights[name]-learned.weights[name])<1e-12);
+}
+assert(reused.production.clips.every(clip=>clip.moment.scoring.reviewWeights.version===learned.version));
 const invalidCached=JSON.parse(await readFile(cachedAnalysis,'utf8'));
 invalidCached.source.url='file:///different-source.mp4';
 const invalidCachedPath=path.join(folder,'wrong-source.json');
@@ -82,5 +104,11 @@ assert.deepEqual(metrics.counts,{approved:1,rejected:1,missed:1});
 assert.equal(metrics.approvalRate,.5);
 assert.equal(metrics.falsePositiveRate,null);
 assert.equal(metrics.unresolvedMissedMoments,1);
+const optedOut=await run('opt-out',{
+  url:pathToFileURL(source).href,start:0,end:55,produce:false,analysisPath:cachedAnalysis,
+  clipProfile:{fusion:{useReviewWeights:false,transcript:false,chat:false}},
+});
+assert.equal(optedOut.video.evidence.reviewWeights.applied,false);
+assert.equal(optedOut.video.clipProfile.fusion.weights.audio,.1);
 await writeFile(path.join(folder,'verification.json'),JSON.stringify({durations:clips.map(c=>c.duration),metrics},null,2));
 console.log(JSON.stringify({test:'signal-fusion-native',clips:clips.length,durations:clips.map(c=>c.duration),approvalRate:metrics.approvalRate,hashes:'verified',reviewPersistence:'passed',folder}));

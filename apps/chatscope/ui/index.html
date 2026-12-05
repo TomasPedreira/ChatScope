@@ -4,7 +4,7 @@
 <body>
   <header class="app-header">
     <div class="app-title"><svg class="app-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v12h-8l-6 4V4Z"/><path d="M9 8h6M9 12h4"/></svg><strong>ChatScope</strong><span class="title-divider">/</span><span>Twitch + YouTube + Kick + vídeo local</span></div>
-    <div class="app-context">Chat e sinais de vídeo</div>
+    <div class="app-context"><button id="open-review-gallery" type="button">Rever clips</button></div>
   </header>
   <main>
     <section class="capture-controls" aria-label="Origem da análise">
@@ -96,12 +96,25 @@
         <button id="render-cancel" type="button" class="hidden">Cancelar produção</button>
         <button id="render-retry" type="button" class="hidden">Retomar incompletos</button>
       </div>
-      <div class="review-controls"><button id="review-approve" type="button">Aprovar momento</button><button id="review-reject" type="button">Rejeitar momento</button><button id="review-missed" type="button" title="Define o corte de um momento que o detector perdeu">Registar momento perdido</button><input id="review-reason" aria-label="Motivo da revisão" placeholder="Motivo opcional"><button id="review-refresh" type="button">Métricas de revisão</button><p id="review-summary" role="status">As decisões ficam guardadas localmente.</p></div>
+      <div class="review-controls"><button id="review-approve" type="button">Aprovar momento</button><button id="review-reject" type="button">Rejeitar momento</button><button id="review-missed" type="button" title="Define o corte de um momento que o detector perdeu">Registar momento perdido</button><select id="review-category" aria-label="Categoria da revisão"><option value="unspecified">Motivo não especificado</option><option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select><input id="review-reason" aria-label="Motivo da revisão" placeholder="Motivo opcional"><button id="review-refresh" type="button">Métricas de revisão</button><p id="review-summary" role="status">As decisões ficam guardadas localmente.</p></div>
       <details id="production-results"><summary id="production-summary" role="status">Produção local · sem uploads automáticos</summary><div id="production-clips"></div></details>
     </section>
     <footer class="export-bar"><div class="export-note"><span id="export-note">Sessão em memória · exporta antes de fechar</span></div><div class="export-actions"><span>Sessão completa</span><button id="export-csv" disabled>CSV<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button><button id="export-json" disabled>JSON<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button></div></footer>
   </main>
   <div id="toast" class="toast hidden" role="status"></div>
+  <dialog id="review-gallery" aria-labelledby="gallery-heading">
+    <header class="gallery-toolbar"><h2 id="gallery-heading">Rever clips</h2><button id="gallery-close" type="button">Fechar</button></header>
+    <div class="gallery-toolbar"><label>Dia <input id="gallery-date" type="date"></label><select id="gallery-source" aria-label="Filtrar fonte"></select><label><input id="gallery-pending" type="checkbox"> Só por rever</label><button id="gallery-refresh" type="button">Atualizar</button><span id="gallery-count"></span></div>
+    <div class="gallery-body"><section class="gallery-player"><h3 id="gallery-title"></h3><video id="gallery-video" controls preload="metadata"></video><p id="gallery-path"></p></section><section class="gallery-evaluation">
+      <label>Clips <select id="gallery-items" size="8" aria-label="Clips para rever"></select></label>
+      <div class="gallery-toolbar"><button id="gallery-prev" type="button">Anterior</button><button id="gallery-next" type="button">Seguinte</button><button id="gallery-edit" type="button">Editar legendas</button></div>
+      <label>Motivo da rejeição <select id="gallery-category"><option value="">Escolher…</option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select></label>
+      <label>Comentário opcional <textarea id="gallery-reason" rows="2" maxlength="2000"></textarea></label>
+      <div class="gallery-toolbar"><button id="gallery-approve" type="button">Aprovar</button><button id="gallery-reject" type="button">Rejeitar</button></div>
+      <p id="gallery-status" role="status" aria-live="polite"></p><p id="gallery-warnings" class="error"></p>
+      <details class="gallery-learning"><summary>Aprendizagem dos pesos</summary><label><input id="gallery-learning" type="checkbox" checked> Aplicar aprendizagem nas próximas análises</label><p id="gallery-learning-state"></p><p>Aprende com aprovações e rejeições por falta de interesse. Contexto, duração e legendas ficam registados à parte. Um vídeo fica reservado para validação; ajustes limitados a 5 pontos percentuais por sinal. Os clips atuais mantêm-se.</p><button id="gallery-rollback" type="button">Repor versão anterior</button></details>
+    </section></div>
+  </dialog>
   <dialog id="subtitle-editor" aria-labelledby="subtitle-editor-heading">
     <header class="subtitle-editor-heading"><div><h2 id="subtitle-editor-heading">Editar legendas</h2><p id="subtitle-title"></p></div><button id="subtitle-close" type="button" aria-label="Fechar editor de legendas">Fechar</button></header>
     <p id="subtitle-language"></p>
