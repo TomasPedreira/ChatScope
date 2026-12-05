@@ -79,7 +79,8 @@ class YtDlpSource(MediaSource):
                     "youtube": {
                         "player_client": ["web"],
                         "skip": ["hls", "dash"],
-                        "player_skip": ["configs", "js"],
+                        # Player responses carry public caption tracks. Skipping
+                        # configs omits them and silently leaves text fusion empty.
                     }
                 }
         return options

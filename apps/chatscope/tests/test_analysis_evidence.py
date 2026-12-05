@@ -13,6 +13,11 @@ from pipeline.source_analysis import analyze_media_request
 
 
 class TranscriptEvidenceTests(unittest.TestCase):
+    def test_metadata_keeps_player_responses_for_caption_discovery(self):
+        from pipeline.media_sources import YtDlpSource
+        options = YtDlpSource('https://www.youtube.com/watch?v=ej-1Ji2YQHI', 'youtube').options(metadata=True)
+        self.assertNotIn('configs', options.get('extractor_args', {}).get('youtube', {}).get('player_skip', []))
+
     def test_caption_timestamps_clipping_duplicates_and_validation(self):
         value = parse_json3({"events": [
             {"tStartMs": 8000, "dDurationMs": 4000, "segs": [{"utf8": "Olá &amp; adeus."}]},
