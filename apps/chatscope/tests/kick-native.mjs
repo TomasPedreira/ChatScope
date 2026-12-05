@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 // Real Kick VOD -> hidden desktop UI -> IPC -> provider -> master -> local MP4.
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
@@ -37,13 +38,14 @@ try{
   assert(page);page.on('pageerror',e=>errors.push(e.message));await page.waitForFunction(()=>window.__TAURI__?.core);
   assert.equal(await page.evaluate(()=>window.__TAURI__.window.getCurrentWindow().isVisible()),false);
   await page.locator('#url').fill(url);await page.locator('#range-start').fill('10');await page.locator('#range-end').fill('20');
-  await page.locator('.clip-profile summary').click();await page.locator('#clip-duration').fill('5');await page.locator('#clip-before').fill('2');await page.locator('#threshold-multiplier').fill('1');await page.locator('.clip-profile summary').click();
+  await goToPage(page,'settings-duration');await page.locator('#clip-duration').fill('5');await page.locator('#clip-before').fill('2');await goToPage(page,'settings-signals');await page.locator('#threshold-multiplier').fill('1');await goToPage(page,'analysis');
   assert.equal(await page.locator('#start').textContent(),'Analisar Kick');await page.locator('#start').click();
   const snapshot=await wait('get_snapshot',s=>s.status==='complete');
   assert.equal(snapshot.provider,'kick');assert.equal(snapshot.video.signal,'audio_energy');assert.equal(snapshot.video.timeOrigin,'source');
   assert.equal(snapshot.source.start,10);assert.equal(snapshot.source.end,20);assert(snapshot.video.points.length>=9);
   await page.waitForFunction(()=>document.getElementById('source-type').textContent==='KICK');
   assert(await page.locator('#open-youtube').isHidden());assert((await page.locator('#mode-label').textContent()).includes('Kick'));
+  await goToPage(page,'production-cut');
   await page.locator('#render-start').fill('10');await page.locator('#render-end').fill('15');await page.locator('#render-topic').fill('kick-native-test');await page.locator('#render-selection').click();
   const job=await wait('get_production',s=>!s.busy&&s.status==='complete');const clip=job.clips[0];
   assert.equal(clip.moment.start,10);assert.equal(clip.moment.end,15);assert.deepEqual(clip.dimensions,[1080,1920]);assert(Math.abs(clip.duration-5)<.15);

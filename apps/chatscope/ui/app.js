@@ -469,6 +469,7 @@ function renderSessionSnapshot(data) {
       ? "Exporta metadados, heatmap e candidatos da sessão"
       : "Sessão em memória · exporta antes de fechar";
   $("render-selection").disabled = !data.source || productionView.isRunning();
+  $("prepare-clip").disabled = !data.source;
   $("render-all").disabled =
     !data.moments?.length || productionView.isRunning();
   const active = ["connecting", "live", "downloading", "stopping"].includes(
@@ -754,6 +755,7 @@ for (const format of ["json", "csv"])
 document.addEventListener("keydown", (event) => {
   if (
     event.ctrlKey &&
+    document.body.dataset.page === 'analysis' &&
     !document.querySelector('dialog[open]') &&
     event.key === "Enter" &&
     !$("start").classList.contains("hidden")

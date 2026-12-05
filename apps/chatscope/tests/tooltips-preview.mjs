@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -37,6 +38,7 @@ try {
   await page.mouse.move(2, 2);
   await tooltip.waitFor({ state: 'hidden' });
 
+  await openExamples(page);
   await page.locator('#example-youtube').click();
   await page.locator('#url').focus();
   assert(await tooltip.isHidden(), 'Programmatic focus after a mouse click must not open help over the next control');
@@ -50,6 +52,7 @@ try {
   assert.equal(await page.locator('#url').getAttribute('aria-describedby'), null);
 
   // Disabled controls still explain their purpose, without changing their state.
+  await goToPage(page,'production-cut');
   await page.locator('#render-selection').evaluate(element => element.setAttribute('aria-describedby', 'existing-help'));
   await page.locator('#render-selection').hover();
   await tooltip.waitFor({ state: 'visible' });
@@ -59,6 +62,7 @@ try {
   await tooltip.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#render-selection').getAttribute('aria-describedby'), 'existing-help');
 
+  await goToPage(page,'analysis');
   await page.locator('#export-json').hover();
   await tooltip.waitFor({ state: 'visible' });
   assert(await fitsViewport());
@@ -67,6 +71,7 @@ try {
   assert(tooltipBox.y + tooltipBox.height <= footerBox.y, 'Bottom-edge tooltips must flip above the control');
 
   await page.evaluate(() => document.querySelector('#review-gallery').showModal());
+  await page.keyboard.press('Tab');
   await page.locator('#gallery-date').focus();
   await tooltip.waitFor({ state: 'visible' });
   assert.match(await tooltip.textContent(), /Escolhe o dia/);
@@ -89,12 +94,12 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.locator('#review-gallery').evaluate(element => element.close());
-  await page.locator('.clip-profile > summary').click();
+  await goToPage(page,'settings-duration');
   await page.keyboard.press('Tab');
   await page.locator('#clip-pre-roll').focus();
   await tooltip.waitFor({ state: 'visible' });
   assert.match(await tooltip.textContent(), /preparação/);
-  await page.locator('main').evaluate(element => element.scrollTop += 30);
+  await page.locator('#clip-pre-roll').evaluate(element => element.dispatchEvent(new Event('scroll')));
   await tooltip.waitFor({ state: 'hidden' });
 
   // New controls can opt into the same behavior; help is always rendered as text.

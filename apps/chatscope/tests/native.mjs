@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 // Runs a NEW HIDDEN native Tauri instance with its own WebView2 profile. CDP
 // sends input to that renderer only: no OS mouse/keyboard or window activation.
 import { chromium } from 'playwright';
@@ -95,7 +96,7 @@ try {
   assert.equal((await page.evaluate(()=>window.__TAURI__.core.invoke('get_snapshot'))).total,vod.total);
   checks.push('Invalid URL rejected without discarding completed data');
 
-  await page.locator('#example-live').click();
+  await openExamples(page);await page.locator('#example-live').click();
   await page.locator('#start').click();
   await page.waitForFunction(()=>document.getElementById('chat-pill').textContent==='AO VIVO',{},{timeout:45000});
   await page.waitForFunction(()=>document.getElementById('total').textContent!=='0',{},{timeout:60000});

@@ -160,6 +160,7 @@ export function createClipProductionView(getSessionSnapshot) {
           topic: $("render-topic").value,
         });
         $("production-results").open = true;
+        window.dispatchEvent(new CustomEvent('app:navigate', {detail:{page:'production-results'}}));
         await refreshProductionState();
       } catch (error) {
         showToast(String(error));

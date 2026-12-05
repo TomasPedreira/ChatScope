@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 // Real hidden WebView2 -> Tauri -> worker -> FFmpeg. No desktop input or network.
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
@@ -43,7 +44,7 @@ async function waitFor(name,predicate,seconds=90){
   let value;
   for(let i=0;i<seconds*5;i++){
     value=await invoke(name);if(predicate(value))return value;
-    if(name==='get_production'&&value.status==='error'&&!value.busy)throw new Error(JSON.stringify(value));
+    if(name==='get_production'&&value.status==='error'&&!value.busy)throw new Error(JSON.stringify({id:value.id,status:value.status,detail:value.detail,folder:value.folder,clips:value.clips?.map(clip=>({status:clip.status,error:clip.error}))}));
     await delay(200);
   }
   throw new Error(`Timed out ${name}: ${JSON.stringify(value)}`);
@@ -61,6 +62,7 @@ async function analyze(){
 const args={start:'2',end:'7',all:false,renderProfile:{aspect:'9:16',fit:'pad',captions:false},topic:'native-tests'};
 try{
   await launch();const snapshot=await analyze();
+  await goToPage(page,'production-cut');
   await page.locator('#render-start').fill('2');await page.locator('#render-end').fill('7');
   await page.locator('#render-topic').fill('native-tests');
   await page.locator('#render-selection').click();
@@ -98,8 +100,10 @@ try{
   await invoke('retry_production');
   const final=await waitFor('get_production',s=>!s.busy&&s.status==='complete');
   assert.equal(createHash('sha256').update(await readFile(clip.path)).digest('hex'),hash);
+  await goToPage(page,'production-results');
   await page.locator('#production-results').evaluate(el=>el.open=true);
   await page.waitForFunction(()=>document.getElementById('production-clips').textContent.includes('Rever MP4'));
+  await goToPage(page,'analysis');
   for(const viewport of [{width:1280,height:860},{width:900,height:600}]){
     await page.setViewportSize(viewport);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

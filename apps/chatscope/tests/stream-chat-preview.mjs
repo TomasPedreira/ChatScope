@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const assets = new Set(["index.html", "app.js", "style.css", "app-icon.svg", "tooltip_controller.js", "ui_help.js", "dom_helpers.js",
+const assets = new Set(["index.html", "app.js", "style.css", "app-icon.svg", "tooltip_controller.js", "ui_help.js", "navigation_controller.js", "dom_helpers.js",
   "review_gallery_view.js", "clip_production_view.js", "subtitle_editor_view.js", "tauri_client.js", "fonts/InterVariable.woff2"]);
 const server = createServer(async (request, response) => {
   const file = request.url === "/" ? "index.html" : request.url.slice(1);
@@ -46,21 +47,25 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port);
   assert.equal(await page.locator("#render-captions").isChecked(), true);
   assert.equal(await page.locator("#caption-style").inputValue(), "word_highlight");
-  await page.locator('.render-settings > summary').click();
+  await goToPage(page,'settings-chat');
   await page.locator("#render-chat").check();
-  await page.locator("#chat-settings summary").click();
+
   assert.equal(await page.locator("#chat-offset").isEnabled(), true);
   await page.locator("#chat-offset").fill("2.5");
   assert.equal(await page.locator("#chat-count").count(), 0);
   assert.equal(await page.locator("#chat-required").count(), 0);
   await page.locator("#chat-import").click();
   assert.equal(await page.locator("#chat-archive").textContent(), "C:\\clips\\chat.json");
+  await goToPage(page,'analysis');
+  await openExamples(page);
   await page.locator("#example-youtube").click();
   await page.locator("#start").click();
   await page.waitForFunction(() => window.chatCalls.some(call => call.name === "start_capture"));
   assert.equal(await page.evaluate(() => window.chatCalls.find(call => call.name === "start_capture").args.recordChat), true);
+  await goToPage(page,'production-cut');
   await page.locator("#render-start").fill("0");
   await page.locator("#render-end").fill("5");
+  await goToPage(page,'production-cut');
   await page.locator("#render-selection").click();
   const profile = await page.evaluate(() => window.chatCalls.find(call => call.name === "create_clips").args.renderProfile.chatProfile);
   assert.equal(profile.offsetSeconds, 2.5);
@@ -69,8 +74,10 @@ try {
   assert.equal(profile.appearance, "native");
   assert.equal(profile.required, false);
   assert.equal(profile.archivePath, "C:\\clips\\chat.json");
+  await goToPage(page,'settings-chat');
   await page.locator("#render-chat").uncheck();
   assert.equal(await page.locator("#chat-offset").isDisabled(), true);
+  await goToPage(page,'production-cut');
   await page.locator("#render-selection").click();
   assert.equal(await page.evaluate(() => window.chatCalls.filter(call => call.name === "create_clips").at(-1).args.renderProfile.chatProfile === undefined), true);
   await mkdir(path.join(root, "artifacts"), {recursive: true});

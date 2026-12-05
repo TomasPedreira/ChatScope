@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 // Offline UI contracts: available, missing, failed, cancelled and source changes.
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
@@ -10,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const video = JSON.parse(await readFile(path.join(root,'tests/fixtures/youtube.json'),'utf8'));
 await mkdir(path.join(root,'artifacts'),{recursive:true});
 const server = createServer(async(req,res)=>{
-  const file = {'/':'index.html','/app.js':'app.js','/app-icon.svg':'app-icon.svg','/tooltip_controller.js':'tooltip_controller.js','/ui_help.js':'ui_help.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
+  const file = {'/':'index.html','/app.js':'app.js','/app-icon.svg':'app-icon.svg','/tooltip_controller.js':'tooltip_controller.js','/ui_help.js':'ui_help.js','/navigation_controller.js':'navigation_controller.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
   if(!file){res.writeHead(404);return res.end();}
   res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.woff2')?'font/woff2':'text/html');
   res.end(await readFile(path.join(root,'ui',file)));
@@ -49,19 +50,22 @@ try {
     }}};
   },{video});
   await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await openExamples(page);
   await page.locator('#example-youtube').click();
   assert.equal(await page.locator('#start').textContent(),'Analisar YouTube');
-  await page.locator('.clip-profile summary').click();
+  await goToPage(page,'settings-duration');
   await page.locator('#clip-duration').fill('60');
   await page.locator('#clip-before').fill('40');
+  await goToPage(page,'settings-signals');
   await page.locator('#threshold-multiplier').fill('1.5');
+  await goToPage(page,'analysis');
   await page.locator('#start').click();
   await page.locator('#video-panel').waitFor({state:'visible'});
   assert.equal(await page.locator('#twitch-panel').isVisible(),false);
   assert.equal(await page.locator('.video-bin').count(),100);
   assert.equal(await page.locator('.highlight').count(),1);
   assert.deepEqual(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='start_capture').args.clipProfile),{duration:60,beforePeak:40,detection:{method:'mean_stddev',version:1,standardDeviationMultiplier:1.5,minimumContrast:0.02},fusion:{enabled:true,transcript:true,chat:true,audioClassification:true,semanticContext:true,coincidenceWindowSeconds:6,minimumScore:.35,chatLagSeconds:null},boundaries:{mode:'adaptive',minimumSeconds:5,preferredMinimumSeconds:35,maximumSeconds:60,contextSeconds:40,preRollSeconds:8}});
-  await page.locator('.moment-review > summary').click();
+  await goToPage(page,'production-review');
   await page.locator('#review-reason').fill('Good setup and payoff');
   await page.locator('#review-approve').click();
   await page.waitForFunction(()=>window.scoperCalls.some(call=>call.name==='record_review'));
@@ -69,7 +73,7 @@ try {
   assert.equal(await page.evaluate(()=>window.scoperCalls.find(call=>call.name==='record_review').args.candidate.start),100);
   await page.locator('#review-refresh').click();
   await page.waitForFunction(()=>document.querySelector('#review-summary').textContent.includes('Todas as fontes'));
-  await page.locator('.clip-profile summary').click();
+  await goToPage(page,'analysis');
   assert.equal(await page.locator('#source-title img').count(),0,'Untrusted metadata is text');
   assert.equal(await page.evaluate(()=>window.injected),undefined);
   assert.equal(await page.locator('#export-json').isEnabled(),true,'YouTube exports work without chat messages');
@@ -112,8 +116,9 @@ try {
   assert.equal(await page.locator('#video-panel').isVisible(),false);
   assert.equal(await page.locator('#users-label').textContent(),'participantes');
   const callsBefore=await page.evaluate(()=>window.scoperCalls.filter(call=>call.name==='start_capture').length);
-  await page.locator('.clip-profile summary').click();
+  await goToPage(page,'settings-duration');
   await page.locator('#clip-before').fill('100');
+  await goToPage(page,'analysis');
   await page.locator('#start').click();
   assert.equal(await page.evaluate(()=>window.scoperCalls.filter(call=>call.name==='start_capture').length),callsBefore,'Invalid profiles preserve the current session');
   assert.deepEqual(errors,[]);

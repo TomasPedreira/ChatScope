@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -47,6 +48,7 @@ await page.addInitScript(()=>{
 });
 try{
   await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await goToPage(page,'production-results');
   await page.locator('#production-results').evaluate(element=>element.open=true);
   await page.locator('.edit-subtitles').click();
   await page.locator('#subtitle-editor').waitFor({state:'visible'});

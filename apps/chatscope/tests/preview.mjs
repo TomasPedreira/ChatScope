@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 // Isolated rendering checks. Uses an actual captured VOD as a fixture; this
 // script tests the frontend, not the network. Native integration is separate.
 import { chromium } from 'playwright';
@@ -12,7 +13,7 @@ const fixture = JSON.parse(await readFile(path.join(root, 'tests/fixtures/vod.js
 await mkdir(path.join(root, 'artifacts'), {recursive:true});
 const server = createServer(async (req, res) => {
   try {
-    const file = {'/':'index.html','/style.css':'style.css','/app.js':'app.js','/app-icon.svg':'app-icon.svg','/tooltip_controller.js':'tooltip_controller.js','/ui_help.js':'ui_help.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
+    const file = {'/':'index.html','/style.css':'style.css','/app.js':'app.js','/app-icon.svg':'app-icon.svg','/tooltip_controller.js':'tooltip_controller.js','/ui_help.js':'ui_help.js','/navigation_controller.js':'navigation_controller.js', '/dom_helpers.js':'dom_helpers.js', '/tauri_client.js':'tauri_client.js', '/clip_production_view.js':'clip_production_view.js','/review_gallery_view.js':'review_gallery_view.js','/subtitle_editor_view.js':'subtitle_editor_view.js','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}[req.url];
     if (!file) { res.writeHead(404); return res.end(); }
     res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.woff2') ? 'font/woff2' : 'text/html');
     res.end(await readFile(path.join(root, 'ui', file)));
@@ -46,6 +47,7 @@ try {
   await page.locator('#notice-text').getByText('Sem sessão', {exact:false}).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({path:path.join(root,'artifacts/ui-empty.png')});
+  await openExamples(page);
   await page.locator('#example-vod').click();
   await page.waitForFunction(() => document.getElementById('url').value.includes('/videos/'));
   await page.locator('#start').click();
@@ -75,25 +77,22 @@ try {
   await page.screenshot({path:path.join(root,'artifacts/ui-compact.png')});
   for (const viewport of [{width:1280,height:860},{width:900,height:600},{width:640,height:800}]) {
     await page.setViewportSize(viewport);
-    const reviewButton = await page.locator('#open-review-gallery').boundingBox();
-    assert(reviewButton && reviewButton.x >= 0 && reviewButton.x + reviewButton.width <= viewport.width,
-      'Review must remain available in the header at compact widths');
-    for (const selector of ['.clip-profile','.render-settings','.moment-review']) {
-      if (!await page.locator(selector).evaluate(element=>element.open)) await page.locator(selector+' > summary').click();
+    for (const target of ['analysis','settings-duration','settings-signals','production-cut','production-results','production-review']) {
+      await goToPage(page,target);
+      assert(await page.locator('main').evaluate(element=>element.scrollWidth<=element.clientWidth+1),'Pages must fit the available workspace');
+      assert.equal(await page.locator('.page-panel[data-page]:visible').count(),1,'One task at a time');
     }
-    assert(await page.locator('main').evaluate(element=>element.scrollWidth<=element.clientWidth+1),
-      'Expanded settings must not overflow horizontally');
-    if (viewport.width === 1280) {
-      const cards = await page.locator('.profile-fields > .settings-group').evaluateAll(elements=>elements.map(element=>{
-        const bounds=element.getBoundingClientRect();return {width:bounds.width,height:bounds.height,top:bounds.top};
-      }));
-      for (const card of cards) assert(Math.abs(card.width-cards[0].width)<=1 && Math.abs(card.height-cards[0].height)<=1 && Math.abs(card.top-cards[0].top)<=1,
-        'Desktop settings cards must share column widths, top edges and bottom edges');
-    }
-    assert(await page.locator('.export-bar').evaluate(element=>element.getBoundingClientRect().bottom<=innerHeight+1),
-      'Expanded settings must leave session exports reachable');
   }
   await page.setViewportSize({width:1280,height:860});
+  await goToPage(page,'production-cut');
+  await page.locator('#render-start').fill('10:00');
+  await page.locator('#render-end').fill('10:40');
+  await goToPage(page,'settings-captions');
+  assert.match(await page.locator('#back-to-task').textContent(),/Voltar ao corte/);
+  await page.locator('#back-to-task').click();
+  assert.equal(await page.locator('#render-start').inputValue(),'10:00');
+  assert.equal(await page.locator('#render-end').inputValue(),'10:40');
+  await goToPage(page,'settings-duration');
   await page.locator('#adaptive-duration').uncheck();
   assert.match(await page.locator('#clip-profile-summary').textContent(),/fixo/);
   await page.locator('#adaptive-duration').check();

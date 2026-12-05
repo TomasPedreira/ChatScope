@@ -1,3 +1,4 @@
+import {goToPage,openExamples} from './ui_navigation.mjs';
 // Real UI -> Tauri IPC -> Python -> YouTube, in a separate hidden WebView2 process.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -52,12 +53,12 @@ try{
   page.on('pageerror',error=>errors.push(error.message));
   await page.waitForFunction(()=>window.__TAURI__?.core && document.getElementById('url'));
   assert.equal(await page.evaluate(()=>window.__TAURI__.window.getCurrentWindow().isVisible()),false);
-  await page.locator('#example-youtube').click();
-  await page.locator('.clip-profile summary').click();
+  await openExamples(page);await page.locator('#example-youtube').click();
+  await goToPage(page,'settings-duration');
   await page.locator('#clip-duration').fill('60');
   await page.locator('#clip-before').fill('40');
-  await page.locator('#threshold-multiplier').fill('1');
-  await page.locator('.clip-profile summary').click();
+  await goToPage(page,'settings-signals');await page.locator('#threshold-multiplier').fill('1');await goToPage(page,'analysis');
+  await goToPage(page,'analysis');
   await page.locator('#start').click();
   const snapshot=await waitSnapshot(page,state=>['complete','error'].includes(state.status));
   assert.equal(snapshot.status,'complete',snapshot.detail);

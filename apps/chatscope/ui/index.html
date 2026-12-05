@@ -1,60 +1,52 @@
 <!doctype html>
 <html lang="pt-PT">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ChatScope</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script><script type="module" src="tooltip_controller.js"></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ChatScope</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script><script type="module" src="tooltip_controller.js"></script><script type="module" src="navigation_controller.js"></script></head>
 <body>
   <header class="app-header">
     <div class="app-title"><img class="app-icon" src="app-icon.svg" alt="" aria-hidden="true"><strong>ChatScope</strong><span class="title-divider">/</span><span>Twitch + YouTube + Kick + vídeo local</span></div>
-    <div class="app-context"><button id="open-review-gallery" type="button">Rever clips</button></div>
+    <div class="app-context"><span class="local-badge">Produção local</span></div>
   </header>
-  <main>
-    <section class="capture-controls" aria-label="Origem da análise">
-      <form id="capture-form">
-        <label class="url-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/></svg><input id="url" aria-label="URL da Twitch, YouTube ou Kick" type="text" spellcheck="false" placeholder="URL da Twitch, YouTube, Kick ou vídeo local" autocomplete="off"></label>
+  <div class="app-layout">
+    <aside class="app-sidebar" aria-label="Navegação da app">
+      <nav class="workflow-navigation" aria-label="Trabalhar">
+        <p class="navigation-label">Workspace</p>
+        <button id="nav-analysis" class="navigation-button" type="button" data-page-target="analysis"><span class="navigation-number">01</span>Analisar</button>
+        <button id="nav-production" class="navigation-button" type="button" data-page-target="production-cut"><span class="navigation-number">02</span>Produzir</button>
+        <div id="production-submenu" class="sidebar-submenu hidden">
+          <button type="button" data-page-target="production-cut">Corte</button>
+          <button id="nav-results" type="button" data-page-target="production-results">Resultados</button>
+          <button id="nav-moment-review" type="button" data-page-target="production-review">Avaliar momento</button>
+        </div>
+        <button id="open-review-gallery" class="navigation-button" type="button"><span class="navigation-number">03</span>Rever clips</button>
+      </nav>
+      <details id="settings-menu" class="sidebar-settings">
+        <summary>Definições</summary>
+        <nav class="sidebar-submenu" aria-label="Definições">
+          <button id="nav-settings-capture" type="button" data-page-target="settings-capture">Captura</button>
+          <button id="nav-settings-duration" type="button" data-page-target="settings-duration">Duração e contexto</button>
+          <button id="nav-settings-signals" type="button" data-page-target="settings-signals">Sinais e seleção</button>
+          <button id="nav-settings-image" type="button" data-page-target="settings-image">Imagem e formato</button>
+          <button id="nav-settings-captions" type="button" data-page-target="settings-captions">Legendas</button>
+          <button id="nav-settings-chat" type="button" data-page-target="settings-chat">Chat original</button>
+        </nav>
+      </details>
+      <div class="sidebar-footnote">Twitch · YouTube · Kick<br>Vídeos locais</div>
+    </aside>
+    <main id="app-main">
+      <header class="page-heading"><div><span id="page-section" class="eyebrow">Workspace</span><h1 id="page-title" tabindex="-1">Analisar</h1><p id="page-description">Escolhe a origem e encontra os momentos a rever.</p></div><button id="back-to-task" type="button" data-page-target="analysis" class="hidden">Voltar à análise</button></header>
+      <section id="page-analysis" class="page-panel analysis-page" data-page="analysis" aria-labelledby="page-title">
+        <section class="capture-controls" aria-label="Origem da análise">
+<form id="capture-form">
+        <label class="url-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/></svg><input id="url" aria-label="URL da Twitch, YouTube ou Kick" type="text" spellcheck="false" placeholder="URL da Twitch, YouTube, Kick ou vídeo local" autocomplete="off"></label><button id="local-source" type="button">Vídeo local</button>
         <button id="start" class="capture-button" type="submit"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>Capturar</button>
         <button id="stop" class="stop-button hidden" type="button"><span>■</span>Parar</button>
       </form>
-      <div class="options-row"><div class="examples"><span>Testar com</span><button id="example-live" type="button">canal ao vivo</button><span class="dot-separator">/</span><button id="example-vod" type="button">VOD recente</button><span class="dot-separator">/</span><button id="example-youtube" type="button">YouTube</button></div><div class="range"><label for="range-start">Intervalo do vídeo</label><input id="range-start" aria-label="Início do intervalo" placeholder="00:00:00"><span>—</span><input id="range-end" aria-label="Fim do intervalo" placeholder="até ao fim"></div></div>
-      <details class="clip-profile settings-disclosure">
-        <summary id="clip-profile-summary">Perfil do clip · adaptativo · 5–90 s</summary>
-        <div class="profile-fields">
-          <fieldset class="settings-group"><legend>Duração e contexto</legend>
-            <div class="field-grid">
-              <label class="field">Mínimo (s)<input id="clip-minimum" type="number" min="5" max="180" step="1" value="5"></label>
-              <label class="field">Máximo (s)<input id="clip-duration" type="number" min="5" max="180" step="1" value="90"></label>
-              <label class="field">Contexto preferido (s)<input id="clip-preferred-minimum" type="number" min="5" max="180" step="1" value="35"></label>
-              <label class="field">Antes do pico · modo fixo (s)<input id="clip-before" type="number" min="0" max="180" step="1" value="20"></label>
-              <label class="field">Preamble (s)<input id="clip-pre-roll" type="number" min="0" max="30" step="1" value="8"></label>
-            </div>
-            <label class="check-field"><input id="adaptive-duration" type="checkbox" checked>Ajustar duração ao acontecimento</label>
-            <p class="field-hint">O contexto preferido é flexível. O corte procura preservar o início, a ação e o desfecho.</p>
-          </fieldset>
-          <fieldset class="settings-group"><legend>Sinais e seleção</legend>
-            <div class="check-list">
-              <label class="check-field"><input id="fusion-enabled" type="checkbox" checked>Combinar sinais disponíveis</label>
-              <label class="check-field"><input id="analysis-transcript" type="checkbox" checked>Analisar texto da conversa</label>
-              <label class="check-field"><input id="analysis-chat" type="checkbox" checked>Analisar reações do chat</label>
-              <label class="check-field"><input id="analysis-audio-classes" type="checkbox" checked>Distinguir riso, fala, música e ruído</label>
-              <label class="check-field"><input id="analysis-semantics" type="checkbox" checked>Analisar continuidade do assunto</label>
-            </div>
-            <div class="field-grid">
-              <label class="field">Coincidência dos sinais (s)<input id="analysis-coincidence" type="number" min="2" max="15" value="6"></label>
-              <label class="field">ClipScore mínimo / 100<input id="minimum-score" type="number" min="0" max="100" value="35"></label>
-              <label class="field">Atraso do chat (s)<input id="analysis-chat-lag" type="number" min="0" max="30" placeholder="Automático"></label>
-              <label class="field">Threshold · σ acima da média<input id="threshold-multiplier" type="number" min="0" max="4" step="0.25" value="1"></label>
-            </div>
-            <p class="field-hint">Quantidade automática: seleciona os picos que passam o threshold.</p>
-          </fieldset>
-          <fieldset class="settings-group"><legend>Captura</legend>
-            <label class="field">Captura de um direto (s)<input id="capture-seconds" type="number" min="30" max="600" value="120"></label>
-            <label class="check-field"><input id="video-mode" type="checkbox">Twitch: capturar vídeo e analisar áudio</label>
-            <button id="local-source" type="button">Escolher vídeo local</button>
-            <p class="field-hint">Sem heatmap, analisa blocos até 10 minutos. Texto a partir de legendas públicas ou Whisper instalado.</p>
-          </fieldset>
-        </div>
-      </details>
-    </section>
+          <div class="options-row"><div class="range"><label for="range-start">Intervalo do vídeo</label><input id="range-start" aria-label="Início do intervalo" placeholder="00:00:00"><span>—</span><input id="range-end" aria-label="Fim do intervalo" placeholder="até ao fim"></div><button id="clip-profile-summary" type="button" data-page-target="settings-duration">Perfil do clip · adaptativo · 5–90 s</button></div>
+          <details class="source-examples"><summary>Exemplos de links</summary><div class="examples"><span>Testar com</span><button id="example-live" type="button">canal ao vivo</button><span class="dot-separator">/</span><button id="example-vod" type="button">VOD recente</button><span class="dot-separator">/</span><button id="example-youtube" type="button">YouTube</button></div></details>
+        </section>
     <div class="session-strip"><div id="notice" class="notice" role="status"><span class="status-dot"></span><span id="notice-text">Sem sessão. Introduz um URL para começar.</span></div><span id="mode-label" class="mode-label">Canal, VOD ou clip</span></div>
     <div id="source-meta" class="source-meta hidden"><div><strong id="source-name"></strong><span id="source-title"></span></div><span id="source-type" class="type-label"></span><span id="source-clock"></span></div>
+
     <div class="workspace">
       <section id="twitch-panel" class="chat-panel" aria-label="Mensagens do chat">
         <div class="pane-heading"><h1>Chat <span id="chat-pill" class="pill">PRONTO</span></h1><div class="chat-count"><span id="total">0</span> mensagens</div></div>
@@ -90,45 +82,79 @@
         <div class="analysis-footnote">Deteção pelo chat. O conteúdo do vídeo precisa de revisão.</div>
       </aside>
     </div>
-    <section class="production" aria-label="Produção local de clips">
-      <div class="production-heading"><div><h2>Produção local</h2><p>Escolhe o corte e guarda o MP4 para rever.</p></div><div class="button-row"><button id="open-output" type="button">Pasta dos clips ↗</button><button id="open-subtitle-clip" type="button">Editar legendas de um clip</button></div></div>
-      <div class="production-actions">
+
+        <div class="analysis-next-step"><span>Seleciona um momento para preparar o corte.</span><button id="prepare-clip" class="button-primary" type="button" data-page-target="production-cut" disabled>Preparar clip →</button></div>
+      </section>
+      <section id="page-production-cut" class="page-panel production-page hidden" data-page="production-cut" aria-labelledby="page-title">
+        <section class="content-card" aria-label="Corte do clip"><h2>Intervalo no vídeo original</h2><p class="field-hint">Usa o momento escolhido na análise ou indica os tempos manualmente.</p>      <div class="production-actions">
         <label class="field">Início do corte<input id="render-start" placeholder="00:00" aria-label="Início do corte"></label>
         <label class="field">Fim do corte<input id="render-end" placeholder="00:30" aria-label="Fim do corte"></label>
         <label class="field topic-field">Tema<input id="render-topic" value="geral" maxlength="48" pattern="[a-zA-Z0-9_-]+"></label>
-        <div class="button-row"><button id="render-selection" class="button-primary" type="button" disabled>Criar este MP4</button><button id="render-all" type="button" disabled>Criar todos os sugeridos</button><button id="render-cancel" type="button" class="hidden">Cancelar produção</button><button id="render-retry" type="button" class="hidden">Retomar incompletos</button></div>
+        <div class="button-row"><button id="render-selection" class="button-primary" type="button" disabled>Criar este MP4</button><button id="render-all" type="button" disabled>Criar todos os sugeridos</button></div>
       </div>
-      <details class="settings-disclosure render-settings"><summary>Imagem, legendas e chat</summary>
-        <div class="render-settings-grid">
-          <fieldset class="settings-group"><legend>Imagem</legend><div class="field-grid">
+</section>
+        <section class="content-card output-shortcuts" aria-label="Definições de saída"><h2>Preparar a saída</h2><p class="field-hint">Configura cada parte do MP4 nos respetivos submenus.</p><div class="button-row"><button type="button" data-page-target="settings-image">Imagem e formato</button><button type="button" data-page-target="settings-captions">Legendas</button><button type="button" data-page-target="settings-chat">Chat original</button></div></section>
+      </section>
+      <section id="page-production-results" class="page-panel production-page hidden" data-page="production-results" aria-labelledby="page-title"><div class="results-toolbar"><button id="render-cancel" type="button" class="hidden">Cancelar produção</button><button id="render-retry" type="button" class="hidden">Retomar incompletos</button><button id="open-output" type="button">Pasta dos clips ↗</button><button id="open-subtitle-clip" type="button">Editar legendas de um ficheiro</button></div><section class="content-card"><details id="production-results" open><summary id="production-summary" role="status">Produção local · sem uploads automáticos</summary><div id="production-clips"></div></details></section></section>
+      <section id="page-production-review" class="page-panel production-page hidden" data-page="production-review" aria-labelledby="page-title"><section class="content-card"><h2>Avaliar a seleção</h2><p class="field-hint">Regista a tua avaliação do momento selecionado ou um momento que ficou por detetar. Para avaliar MP4 já produzidos, abre Rever clips.</p><div class="moment-review">
+        <div class="review-controls"><div class="button-row"><button id="review-approve" type="button">Aprovar momento</button><button id="review-reject" type="button">Rejeitar momento</button><button id="review-missed" type="button" title="Define o corte de um momento que o detector perdeu">Registar momento perdido</button></div><div class="field-grid"><label class="field">Categoria<select id="review-category" aria-label="Categoria da revisão"><option value="unspecified">Motivo não especificado</option><option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select></label><label class="field">Comentário opcional<input id="review-reason" aria-label="Motivo da revisão" placeholder="O que melhorarias neste momento?"></label></div><button id="review-refresh" type="button">Métricas de revisão</button><p id="review-summary" role="status">As decisões ficam guardadas localmente.</p></div>
+      </div></section></section>
+<section id="page-settings-capture" class="page-panel settings-page hidden" data-page="settings-capture" aria-labelledby="page-title"><fieldset class="settings-group"><legend>Captura</legend>
+            <label class="field">Captura de um direto (s)<input id="capture-seconds" type="number" min="30" max="600" value="120"></label>
+            <label class="check-field"><input id="video-mode" type="checkbox">Twitch: capturar vídeo e analisar áudio</label>
+
+            <p class="field-hint">Sem heatmap, analisa blocos até 10 minutos. Texto a partir de legendas públicas ou Whisper instalado.</p>
+          </fieldset></section>
+<section id="page-settings-duration" class="page-panel settings-page hidden" data-page="settings-duration" aria-labelledby="page-title"><fieldset class="settings-group"><legend>Duração e contexto</legend>
+            <div class="field-grid">
+              <label class="field">Mínimo (s)<input id="clip-minimum" type="number" min="5" max="180" step="1" value="5"></label>
+              <label class="field">Máximo (s)<input id="clip-duration" type="number" min="5" max="180" step="1" value="90"></label>
+              <label class="field">Contexto preferido (s)<input id="clip-preferred-minimum" type="number" min="5" max="180" step="1" value="35"></label>
+              <label class="field">Antes do pico · modo fixo (s)<input id="clip-before" type="number" min="0" max="180" step="1" value="20"></label>
+              <label class="field">Preamble (s)<input id="clip-pre-roll" type="number" min="0" max="30" step="1" value="8"></label>
+            </div>
+            <label class="check-field"><input id="adaptive-duration" type="checkbox" checked>Ajustar duração ao acontecimento</label>
+            <p class="field-hint">O contexto preferido é flexível. O corte procura preservar o início, a ação e o desfecho.</p>
+          </fieldset></section>
+<section id="page-settings-signals" class="page-panel settings-page hidden" data-page="settings-signals" aria-labelledby="page-title"><fieldset class="settings-group"><legend>Sinais e seleção</legend>
+            <div class="check-list">
+              <label class="check-field"><input id="fusion-enabled" type="checkbox" checked>Combinar sinais disponíveis</label>
+              <label class="check-field"><input id="analysis-transcript" type="checkbox" checked>Analisar texto da conversa</label>
+              <label class="check-field"><input id="analysis-chat" type="checkbox" checked>Analisar reações do chat</label>
+              <label class="check-field"><input id="analysis-audio-classes" type="checkbox" checked>Distinguir riso, fala, música e ruído</label>
+              <label class="check-field"><input id="analysis-semantics" type="checkbox" checked>Analisar continuidade do assunto</label>
+            </div>
+            <div class="field-grid">
+              <label class="field">Coincidência dos sinais (s)<input id="analysis-coincidence" type="number" min="2" max="15" value="6"></label>
+              <label class="field">ClipScore mínimo / 100<input id="minimum-score" type="number" min="0" max="100" value="35"></label>
+              <label class="field">Atraso do chat (s)<input id="analysis-chat-lag" type="number" min="0" max="30" placeholder="Automático"></label>
+              <label class="field">Threshold · σ acima da média<input id="threshold-multiplier" type="number" min="0" max="4" step="0.25" value="1"></label>
+            </div>
+            <p class="field-hint">Quantidade automática: seleciona os picos que passam o threshold.</p>
+          </fieldset></section>
+<section id="page-settings-image" class="page-panel settings-page hidden" data-page="settings-image" aria-labelledby="page-title"><fieldset class="settings-group"><legend>Imagem</legend><div class="field-grid">
             <label class="field">Formato<select id="render-aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
             <label class="field">Enquadramento<select id="render-fit"><option value="pad">Preservar tudo</option><option value="crop">Recorte central</option></select></label>
-          </div></fieldset>
-          <fieldset class="settings-group"><legend>Legendas</legend>
+          </div></fieldset></section>
+<section id="page-settings-captions" class="page-panel settings-page hidden" data-page="settings-captions" aria-labelledby="page-title"><fieldset class="settings-group"><legend>Legendas</legend>
             <label class="check-field"><input id="render-captions" type="checkbox" checked>Legendas com palavra ativa a amarelo</label>
             <div class="field-grid">
               <label class="field">Língua do áudio<select id="caption-source-language" disabled><option value="auto">Detetar língua</option><option value="pt">Português</option><option value="en">English</option></select></label>
               <label class="field" title="PT → EN disponível. Português mantém fala PT; tradução EN → PT ainda não está ativa.">Língua de saída<select id="caption-target-language" disabled><option value="en">English</option><option value="pt">Português (áudio PT)</option></select></label>
               <label class="field">Estilo<select id="caption-style" disabled><option value="word_highlight">Palavra amarela</option><option value="plain">Simples</option></select></label>
             </div>
-          </fieldset>
-          <fieldset class="settings-group"><legend>Chat original</legend>
+          </fieldset></section>
+<section id="page-settings-chat" class="page-panel settings-page hidden" data-page="settings-chat" aria-labelledby="page-title"><fieldset class="settings-group"><legend>Chat original</legend>
             <label class="check-field" title="Inclui o painel oficial quando acessível; se estiver indisponível, produz o clip sem chat."><input id="render-chat" type="checkbox">Mostrar o chat em baixo do vídeo</label>
             <p class="field-hint">Sem acesso ao painel original, o clip fica sem chat.</p>
-            <details id="chat-settings" class="settings-disclosure"><summary>Configurar chat</summary><div class="chat-settings-fields">
+            <div id="chat-settings" class="chat-settings-panel"><div class="chat-settings-fields">
               <label class="field" title="Valor positivo mostra mensagens mais tarde.">Atraso do chat (s)<input id="chat-offset" type="number" value="0" min="-120" max="120" step="0.1" disabled></label>
               <button id="chat-import" type="button" disabled>Importar gravação original</button><button id="chat-clear" type="button" disabled>Remover arquivo</button><span id="chat-archive" role="status">Chat da fonte</span>
-            </div><p class="field-hint">Vídeo em cima e painel oficial em baixo, com alturas iguais e o conjunto centrado. Ativa antes de gravar uma live. Nos VODs, é necessário replay oficial acessível ou gravação original importada.</p></details>
-          </fieldset>
-        </div>
-      </details>
-      <details class="settings-disclosure moment-review"><summary>Avaliar o momento selecionado</summary>
-        <div class="review-controls"><div class="button-row"><button id="review-approve" type="button">Aprovar momento</button><button id="review-reject" type="button">Rejeitar momento</button><button id="review-missed" type="button" title="Define o corte de um momento que o detector perdeu">Registar momento perdido</button></div><div class="field-grid"><label class="field">Categoria<select id="review-category" aria-label="Categoria da revisão"><option value="unspecified">Motivo não especificado</option><option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select></label><label class="field">Comentário opcional<input id="review-reason" aria-label="Motivo da revisão" placeholder="O que melhorarias neste momento?"></label></div><button id="review-refresh" type="button">Métricas de revisão</button><p id="review-summary" role="status">As decisões ficam guardadas localmente.</p></div>
-      </details>
-      <details id="production-results"><summary id="production-summary" role="status">Produção local · sem uploads automáticos</summary><div id="production-clips"></div></details>
-    </section>
-  </main>
-  <footer class="export-bar"><div class="export-note"><span id="export-note">Sessão em memória · exporta antes de fechar</span></div><div class="export-actions"><span>Sessão completa</span><button id="export-csv" disabled>CSV<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button><button id="export-json" disabled>JSON<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button></div></footer>
+            </div><p class="field-hint">Vídeo em cima e painel oficial em baixo, com alturas iguais e o conjunto centrado. Ativa antes de gravar uma live. Nos VODs, é necessário replay oficial acessível ou gravação original importada.</p></div>
+          </fieldset></section>
+    </main>
+  </div>
+<footer class="export-bar"><div class="export-note"><span id="export-note">Sessão em memória · exporta antes de fechar</span></div><div class="export-actions"><span>Sessão completa</span><button id="export-csv" disabled>CSV<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button><button id="export-json" disabled>JSON<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></button></div></footer>
   <div id="toast" class="toast hidden" role="status"></div>
   <dialog id="review-gallery" aria-labelledby="gallery-heading">
     <header class="dialog-heading"><div><h2 id="gallery-heading">Rever clips</h2><p>Vê o vídeo e guarda a tua avaliação.</p></div><button id="gallery-close" type="button">Fechar</button></header>

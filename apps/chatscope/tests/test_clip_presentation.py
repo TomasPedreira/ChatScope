@@ -33,7 +33,7 @@ class ClipPresentationTests(unittest.TestCase):
             request={'id':'timeline-test','root':str(root),'source':source,'topic':'fixture',
                 'clipProfile':{'duration':90,'beforePeak':20},'renderProfile':{'aspect':'9:16','fit':'pad','captions':False},
                 'localMedia':str(source_file),'mediaOrigin':0,
-                'moments':[{'start':60,'end':70,'reason':'Higher score','strength':.9},{'start':10,'end':20,'reason':'Lower score','strength':.5}]}
+                'moments':[{'start':60,'end':70,'reason':'Higher score','strength':.9},{'start':10,'end':20,'strength':.5}]}
             with patch('pipeline.clip_production.FFmpegRenderer',FakeRenderer):result=render_clip_batch(request)
             self.assertEqual(result['status'],'complete')
             self.assertEqual([c['moment']['start'] for c in result['clips']],[10,60])
@@ -42,3 +42,4 @@ class ClipPresentationTests(unittest.TestCase):
             self.assertTrue(all(Path(c['manifestPath']).is_file() for c in result['clips']))
             index=(Path(result['folder']).parent.parent/'clips-index.md').read_text(encoding='utf8')
             self.assertLess(index.index('00:00:10.000'),index.index('00:01:00.000'))
+            self.assertIn('Motivo não registado',index)
