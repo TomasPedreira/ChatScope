@@ -55,10 +55,24 @@ pub async fn analyze_media_source_in(
         &source,
         analysis,
         profile,
-        cancel,
+        cancel.clone(),
         PathBuf::from(request["root"].as_str().unwrap()),
     )
     .await?;
+    let analysis = if source.end.unwrap_or(source.start) - source.start > 600.0
+        && crate::media_refinement::has_prospects(&analysis)
+    {
+        crate::media_refinement::refine_prospects(
+            &source,
+            analysis,
+            profile,
+            cancel.clone(),
+            output_root,
+        )
+        .await?
+    } else {
+        analysis
+    };
     Ok((source, analysis))
 }
 
@@ -76,7 +90,7 @@ pub async fn rank_cached_analysis(
     let learning = if profile.fusion.use_review_weights && profile.fusion.enabled {
         match run_media_worker(
             &json!({"action":"feedback","operation":"resolve_weights","id":generate_job_id(),
-            "root":review_root,"source":source,"weights":profile.fusion.weights}),
+            "root":review_root,"source":source,"weights":profile.fusion.weights,"boundaries":profile.boundaries}),
             cancel.clone(),
             30,
         )
@@ -85,6 +99,10 @@ pub async fn rank_cached_analysis(
             Ok(result) => {
                 effective_profile.fusion.weights =
                     serde_json::from_value(result["weights"].clone()).map_err(|e| e.to_string())?;
+                if result["boundaries"]["applied"]==true {
+                    if let Some(value)=result["boundaries"]["overrides"]["preRollSeconds"].as_f64(){effective_profile.boundaries.pre_roll_seconds=value;}
+                    if let Some(value)=result["boundaries"]["overrides"]["reactionSeconds"].as_f64(){effective_profile.boundaries.reaction_seconds=value;}
+                }
                 effective_profile.validate()?;
                 result
             }

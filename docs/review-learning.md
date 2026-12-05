@@ -44,8 +44,8 @@ the selected platform's active version. Models remain in history.
   interesse** are negative selection labels.
 - Context, duration, captions, production and duplicate problems stay recorded
   for review metrics but do not change interest weights. Legacy unspecified
-  rejections are also excluded. Boundary parameters are not automatically fitted.
-- Only supported scoring version 1 / boundary version 2 with at least two valid
+  rejections are also excluded. Explicit corrected source times now support conservative preamble/reaction fitting; see [v3 policy](multimodal-detection-v3.md).
+- Only supported temporal scoring version 2 / boundary version 2 with at least two valid
   calibrated signals is eligible. The latest 200 eligible labels are considered.
   Unreviewed clips and missed annotations without evidence never become examples.
 - Scope is provider plus live/recorded. YouTube labels cannot alter Twitch/Kick
@@ -102,6 +102,6 @@ existing files. Live timestamps refer to the captured recording timeline.
 
 The gallery shows the source separately and keeps review IDs based on source and
 interval. Renaming deliveries does not change those IDs or their scores/labels.
-Original masters and subtitle projects remain usable. Model policy version 2 starts
-from audio 40%, heatmap 30%, chat 20%, transcript 10%; older fitted models are kept
+Original masters and subtitle projects remain usable. The current model policy version 3 starts
+from audio 45%, heatmap 10%, chat 40%, transcript 5%; older fitted models are kept
 in history but are not applied automatically to the new baseline.

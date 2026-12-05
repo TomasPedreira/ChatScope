@@ -48,6 +48,8 @@ pub struct ClipCandidate {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoAnalysis {
+    #[serde(default, skip_serializing)]
+    pub media_windows: Vec<AnalysisMediaWindow>,
     pub clip_profile: crate::clip_profiles::ClipProfile,
     pub availability: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,4 +78,13 @@ pub struct VideoAnalysis {
     pub recording_started_at: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_status: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisMediaWindow {
+    pub path: String,
+    pub start: f64,
+    pub end: f64,
+    pub origin: f64,
 }

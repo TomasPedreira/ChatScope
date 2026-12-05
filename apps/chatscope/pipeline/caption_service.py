@@ -130,6 +130,7 @@ class CaptionService:
             "provider": transcript.provider,
             "model": transcript.model,
             "task": transcript.task,
+            "asrQuality": transcript.diagnostics,
             "timeOrigin": "clip",
             "inputMedia": str(Path(source_path).resolve()),
             "inputStartSeconds": start_seconds,

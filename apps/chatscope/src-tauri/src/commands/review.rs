@@ -115,6 +115,7 @@ pub(crate) async fn review_gallery(
     category: Option<String>,
     reason: Option<String>,
     enabled: Option<bool>,
+    corrected_range: Option<Value>,
     production: State<'_, SharedClipProduction>,
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
@@ -134,8 +135,8 @@ pub(crate) async fn review_gallery(
     };
     let request = json!({"action":"feedback","operation":format!("gallery_{operation}"),"id":generate_job_id(),
         "root":root,"mediaRoot":media_root,"date":date.unwrap_or_else(||chrono::Local::now().format("%Y-%m-%d").to_string()),
-        "itemId":item_id,"decision":decision,"category":category.unwrap_or_else(||"unspecified".into()),"reason":reason.unwrap_or_default(),"enabled":enabled});
-    let result = run_media_worker(&request, Arc::new(AtomicBool::new(false)), 60).await?;
+        "itemId":item_id,"decision":decision,"category":category.unwrap_or_else(||"unspecified".into()),"reason":reason.unwrap_or_default(),"enabled":enabled,"correctedRange":corrected_range});
+    let result = crate::review_service::feedback_request(request).await?;
     if operation == "open" {
         if let Some(path) = result["path"].as_str() {
             app.asset_protocol_scope()

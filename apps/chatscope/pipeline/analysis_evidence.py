@@ -9,6 +9,7 @@ from .chat_models import ChatProfile
 from .chat_service import ChatAcquisition, ChatService
 from .job_storage import write_json_atomically
 from .transcript_providers import TranscriptService
+from .text_signals import TextInterestScorer
 
 REACTIONS = re.compile(r"\b(?:lulw?|omegalul|lol|lmao|lmfao|kekw|pog(?:gers|champ)?|ha(?:ha)+|a(?:ha)+|k{3,})\b|[😂🤣]", re.I)
 
@@ -33,23 +34,7 @@ def chat_track(timeline, start, end):
 
 
 def transcript_track(transcript, start, end):
-    cues = transcript.get("segments", [])
-    points = []
-    for second in range(int(math.floor(start)), int(math.ceil(end))):
-        active = [cue for cue in cues if cue["start"] < second+1 and cue["end"] > second]
-        if not active:
-            value = 0.0
-        else:
-            text = " ".join(cue["text"] for cue in active)
-            words = re.findall(r"\w+", text.casefold())
-            complete = text.rstrip().endswith((".", "!", "?", "…"))
-            question = "?" in text
-            response = any(cue["text"].rstrip().endswith("?") and 0 <= second-cue["end"] <= 12 for cue in cues)
-            reaction = bool(REACTIONS.search(text))
-            discourse = bool(re.search(r"\b(?:but|actually|because|suddenly|wait|why|how|mas|afinal|porque|espera|como)\b", text, re.I))
-            value = min(1.0, 0.15 + 0.15*complete + 0.15*question + 0.25*response + 0.20*reaction + 0.10*discourse + 0.10*(len(set(words)) >= 5))
-        points.append({"start_time": max(start, second), "end_time": min(end, second+1), "value": value})
-    return {"name": "transcript", "quality": transcript.get("quality", 0.0), "points": points}
+    return TextInterestScorer().track(transcript,start,end)
 
 
 def enrich_analysis(request, adapter, metadata, source, analysis, live_chat=None, existing_transcript=None):
@@ -83,10 +68,6 @@ def enrich_analysis(request, adapter, metadata, source, analysis, live_chat=None
         transcript = TranscriptService().acquire(adapter, metadata, start, end, folder, local_media, origin, options)
     else:
         transcript = {"status": "disabled", "segments": [], "quality": 0}
-    if transcript.get("segments"):
-        # Limit the numeric track to 36k seconds; full text still provides boundaries.
-        if end-start <= 36000:
-            tracks.append(transcript_track(transcript, start, end))
     chat_metadata = {"status": "disabled" if not options.get("chat", True) else "unavailable"}
     if options.get("chat", True) and source["kind"] != "local" and end-start <= 600:
         timeline = live_chat
@@ -97,8 +78,32 @@ def enrich_analysis(request, adapter, metadata, source, analysis, live_chat=None
             chat_metadata = {"status": timeline.status, "provider": timeline.provider, "messageCount": len(timeline.messages), "appearance": "analysis_only"}
     elif options.get("chat", True) and end-start > 600:
         chat_metadata = {"status": "bounded_interval_required", "maximumSeconds": 600}
+    audio_events={'status':'disabled' if not options.get('audioClassification',True) else 'unavailable'}
+    if options.get('audioClassification',True) and local_media is not None and end-start<=600:
+        audio=next((t for t in tracks if t['name']=='audio'),None)
+        if audio and audio['points']:
+            try:
+                from .audio_events import classify_media,classified_audio_track
+                audio_events=classify_media(local_media,start,end,origin)
+                replacement=classified_audio_track(audio['points'],audio_events)
+                replacement['energyPoints']=audio['points']
+                tracks[tracks.index(audio)]=replacement
+            except Exception as error:
+                audio_events={'status':'unavailable','detail':str(error)[:350]}
+                audio['quality']=.45;audio['provider']='unclassified_energy_fallback'
+    semantic={'status':'disabled' if not options.get('semanticContext',True) else 'unavailable','semanticModel':False}
+    if options.get('semanticContext',True) and transcript.get('segments'):
+        try:
+            from .semantic_context import CachedSentenceEncoder,SemanticContextAnalyzer,prospect_windows
+            windows=prospect_windows(tracks,start,end)
+            semantic=SemanticContextAnalyzer(CachedSentenceEncoder(Path(request['root'])/'cache')).analyze(transcript,windows)
+            for segment in semantic.get('segments',[]):transcript['segments'][segment['index']]['semantic']=segment
+        except Exception as error:semantic={'status':'unavailable','semanticModel':False,'detail':str(error)[:350]}
+    if transcript.get('segments') and end-start<=36000:
+        tracks.append(TextInterestScorer(options.get('textFeatureWeights')).track(transcript,start,end))
     evidence = {"version": 1, "tracks": tracks, "transcript": transcript, "chat": chat_metadata,
-                "acquisition": statuses, "textAnalyzer": "discourse_heuristics_v1", "semanticModel": False,
+                'audioEvents':audio_events,'semanticContext':semantic,
+                "acquisition": statuses, "textAnalyzer": "semantic_contributions_v2", "semanticModel": semantic.get('semanticModel',False),
                 "boundedAcquisitionSeconds": 600}
     analysis["evidence"] = evidence
     if local_media is not None:

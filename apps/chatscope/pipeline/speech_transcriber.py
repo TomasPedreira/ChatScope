@@ -3,6 +3,8 @@
 from abc import ABC, abstractmethod
 from functools import lru_cache
 import math
+from types import SimpleNamespace
+from .transcript_quality import ReliableWhisperDecoder
 
 from .caption_models import CaptionProfile, SubtitleCue, TimedTranscript
 
@@ -50,19 +52,14 @@ class WhisperTranscriber(Transcriber):
             if profile.target_language == "en" and profile.source_language != "en"
             else "transcribe"
         )
-        segments, info = load_whisper_model(profile.model).transcribe(
-            str(audio_path),
-            language=(
-                None if profile.source_language == "auto" else profile.source_language
-            ),
-            task=task,
-            vad_filter=True,
-            chunk_length=25,
-            word_timestamps=True,
-        )
+        from .transcript_providers import cached_analysis_model
+        decoded=ReliableWhisperDecoder().decode(load_whisper_model(profile.model),audio_path,
+            language=None if profile.source_language=='auto' else profile.source_language,task=task,
+            retry_model_factory=(lambda:cached_analysis_model('medium')) if profile.model in ('tiny','base','small') else None)
+        segments=[SimpleNamespace(**{**r,'words':[SimpleNamespace(**w) for w in r['words']]}) for r in decoded.records]
         return TimedTranscript(
-            source_language=info.language,
-            language="en" if task == "translate" else info.language,
+            source_language=decoded.language,
+            language="en" if task == "translate" else decoded.language,
             segments=tuple(
                 cue
                 for segment in segments
@@ -71,4 +68,5 @@ class WhisperTranscriber(Transcriber):
             provider="faster-whisper",
             model=profile.model,
             task=task,
+            diagnostics=decoded.report,
         )

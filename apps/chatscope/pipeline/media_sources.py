@@ -114,7 +114,7 @@ class YtDlpSource(MediaSource):
         directory.mkdir(parents=True, exist_ok=True)
         options = self.options()
         options.update(
-            format="bv*[height<=1080]+ba/b[height<=1080]/best",
+            format="bv*[height<=1080]+ba/b[height<=1080][vcodec!=none]/bv[height<=1080]",
             outtmpl=str(directory / "source.%(ext)s"),
             merge_output_format="mp4",
             overwrites=False,
@@ -164,6 +164,7 @@ class YtDlpSource(MediaSource):
                 ],
                 timeout=end - start + 90,
             )
+            probe_video(target)
             return target, 0.0
         options.update(
             download_ranges=download_range_func(None, [(start, end)]),
@@ -176,6 +177,10 @@ class YtDlpSource(MediaSource):
         ]
         if len(files) != 1:
             raise ValueError("O download não produziu um único vídeo utilizável.")
+        try:
+            probe_video(files[0])
+        except Exception as error:
+            raise ValueError('A aquisição não devolveu vídeo utilizável; não será usado um master só com áudio.') from error
         return files[0], start
 
 

@@ -11,6 +11,7 @@ import re
 
 from .job_storage import write_json_atomically
 from .media_tools import resolve_ffmpeg_executable, run_media_command
+from .transcript_quality import ReliableWhisperDecoder
 
 
 def normalize_segments(items, start, end):
@@ -26,6 +27,8 @@ def normalize_segments(items, start, end):
         if not text or right <= start or left >= end:
             continue
         cue = {"start": max(start, left), "end": min(end, right), "text": text}
+        for key in ('quality','reliability','words'):
+            if key in item:cue[key]=item[key]
         if result and result[-1]["text"] == text and cue["start"] <= result[-1]["end"] + 0.1:
             result[-1]["end"] = max(result[-1]["end"], cue["end"])
         else:
@@ -78,6 +81,9 @@ class YouTubeCaptionProvider(TranscriptProvider):
                         raise ValueError("Legendas excedem 8 MB.")
                     segments = parse_json3(json.loads(payload), start, end)
                     if segments:
+                        for segment in segments:
+                            segment['quality']=quality
+                            segment['reliability']={'quality':quality,'source':'provider_prior_not_measured_accuracy','accuracyProbability':False}
                         return {"status": "available", "provider": "youtube_" + field, "language": code,
                                 "quality": quality, "segments": segments, "task": "transcribe"}
         return None
@@ -100,10 +106,15 @@ class WhisperTranscriptProvider(TranscriptProvider):
         audio = Path(folder) / "analysis-audio.wav"
         run_media_command([resolve_ffmpeg_executable(), "-v", "error", "-nostdin", "-y", "-ss", str(start - media_origin),
                            "-i", str(local_media), "-t", str(end - start), "-vn", "-ac", "1", "-ar", "16000", str(audio)], timeout=max(60, end-start+30))
-        decoded, info = model.transcribe(str(audio), task="transcribe", vad_filter=True)
-        segments = normalize_segments([{"start": start+s.start, "end": start+s.end, "text": s.text} for s in decoded], start, end)
+        decoded=ReliableWhisperDecoder().decode(model,audio,task='transcribe',
+            retry_model_factory=(lambda:cached_analysis_model('medium')) if options.get('transcriptModel','small') in ('tiny','base','small') else None)
+        records=[]
+        for item in decoded.records:
+            records.append({**item,'start':start+item['start'],'end':start+item['end'],
+                'words':[{**w,'start':start+w['start'],'end':start+w['end']} for w in item['words']]})
+        segments=normalize_segments(records,start,end)
         return {"status": "available" if segments else "no_speech", "provider": "local_whisper", "model": options.get("transcriptModel", "small"),
-                "language": info.language, "quality": 0.75, "task": "transcribe", "segments": segments}
+                "language": decoded.language, "quality": decoded.report['quality'], "qualityReport":decoded.report, "task": "transcribe", "segments": segments}
 
 
 class TranscriptService:
@@ -114,7 +125,7 @@ class TranscriptService:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         identity = {"sourceId": str(metadata["id"]), "duration": metadata.get("duration"), "url": getattr(adapter, "url", str(getattr(adapter, "path", ""))),
-                    "start": start, "end": end, "model": options.get("transcriptModel", "small"), "version": 1}
+                    "start": start, "end": end, "model": options.get("transcriptModel", "small"), "version": 2}
         local_path = getattr(adapter, "path", None)
         if local_path is not None:
             identity["localMtimeNs"] = local_path.stat().st_mtime_ns

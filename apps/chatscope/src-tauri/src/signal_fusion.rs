@@ -19,6 +19,10 @@ pub struct FusionProfile {
     pub weights: BTreeMap<String, f64>,
     pub use_review_weights: bool,
     pub require_interest_evidence: bool,
+    pub audio_classification: bool,
+    pub semantic_context: bool,
+    pub coincidence_window_seconds: f64,
+    pub text_feature_weights: BTreeMap<String, f64>,
     pub minimum_score: f64,
     pub chat_lag_seconds: Option<f64>,
     pub maximum_chat_lag_seconds: u32,
@@ -33,11 +37,21 @@ impl Default for FusionProfile {
             transcript_model: "small".into(),
             use_review_weights: true,
             require_interest_evidence: true,
+            audio_classification: true,
+            semantic_context: true,
+            coincidence_window_seconds: 6.0,
+            text_feature_weights: [
+                ("semanticAction".into(), 0.25),
+                ("semanticPayoff".into(), 0.25),
+                ("semanticReaction".into(), 0.35),
+                ("lexicalReaction".into(), 0.15),
+            ]
+            .into(),
             weights: [
-                ("heatmap".into(), 0.30),
-                ("chat".into(), 0.20),
-                ("transcript".into(), 0.10),
-                ("audio".into(), 0.40),
+                ("heatmap".into(), 0.10),
+                ("chat".into(), 0.40),
+                ("transcript".into(), 0.05),
+                ("audio".into(), 0.45),
             ]
             .into(),
             minimum_score: 0.35,
@@ -78,6 +92,8 @@ pub fn validate_profiles(
     boundaries: &BoundaryProfile,
 ) -> Result<(), String> {
     if !fusion.minimum_score.is_finite()
+        || !fusion.coincidence_window_seconds.is_finite()
+        || !(2.0..=15.0).contains(&fusion.coincidence_window_seconds)
         || !(0.0..=1.0).contains(&fusion.minimum_score)
         || fusion.maximum_chat_lag_seconds > 30
         || fusion
@@ -92,6 +108,19 @@ pub fn validate_profiles(
                 || !(0.0..=1.0).contains(v)
         })
         || fusion.weights.values().sum::<f64>() <= 0.0
+        || fusion.text_feature_weights.len() != 4
+        || fusion.text_feature_weights.iter().any(|(name, value)| {
+            ![
+                "semanticAction",
+                "semanticPayoff",
+                "semanticReaction",
+                "lexicalReaction",
+            ]
+            .contains(&name.as_str())
+                || !value.is_finite()
+                || !(0.0..=1.0).contains(value)
+        })
+        || fusion.text_feature_weights.values().sum::<f64>() <= 0.0
     {
         return Err("Perfil de signal fusion inválido.".into());
     }
@@ -137,6 +166,10 @@ struct Cue {
     start: f64,
     end: f64,
     text: String,
+    #[serde(default = "one")]
+    quality: f64,
+    #[serde(default)]
+    semantic: Value,
 }
 #[derive(Clone)]
 struct CalibratedTrack {
@@ -196,7 +229,16 @@ impl CalibratedTrack {
             .sum();
         Some((
             raw,
-            self.calibrate(raw),
+            0.65 * self.calibrate(raw)
+                + 0.35
+                    * in_window
+                        .iter()
+                        .map(|p| {
+                            self.calibrate(p.value)
+                                * (p.end_time.min(end) - p.start_time.max(start))
+                        })
+                        .sum::<f64>()
+                    / covered,
             (covered / (end - start)).clamp(0.0, 1.0),
         ))
     }
@@ -405,7 +447,11 @@ fn transcript_events(cues: &[Cue], profile: &ClipProfile) -> Vec<(f64, f64)> {
                     && (duration >= preferred || resolved_exchange);
                 // Multiple questions and punchlines can belong to one interaction.
                 // Neither punctuation nor reaching the preferred length ends it.
-                let topic_reset = starts_new_topic(&n.text)
+                let semantic_shift = n.semantic["topicShift"].as_f64().unwrap_or(0.0) >= 0.65
+                    && gap >= 1.0
+                    && duration >= preferred
+                    && resolved_exchange;
+                let topic_reset = (starts_new_topic(&n.text) || semantic_shift)
                     && !question
                     && complete(&cues[i].text)
                     && (duration >= preferred || resolved_exchange || gap >= 1.0);
@@ -567,8 +613,102 @@ fn segment(
     (
         start,
         end,
-        json!({"version":2,"method":method,"preRollRequestedSeconds":b.pre_roll_seconds,"preRollActualSeconds":(moment_start-start).max(0.0),"momentStart":moment_start,"preRollLimitedBySource":moment_start-bounds.start < b.pre_roll_seconds,"preferredMinimumSeconds":b.preferred_minimum_seconds,"belowPreferredDuration":end-start < b.preferred_minimum_seconds,"standaloneExchange":standalone_exchange,"hasTranscript":has_text,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Context preference is soft: independent complete exchanges may be shorter. Metrics remain discourse heuristics."}),
+        json!({"version":2,"method":method,"preRollRequestedSeconds":b.pre_roll_seconds,"preRollActualSeconds":(moment_start-start).max(0.0),"momentStart":moment_start,"momentEnd":event.map(|(_,e)|*e).unwrap_or(peak),"preRollLimitedBySource":moment_start-bounds.start < b.pre_roll_seconds,"preferredMinimumSeconds":b.preferred_minimum_seconds,"belowPreferredDuration":end-start < b.preferred_minimum_seconds,"standaloneExchange":standalone_exchange,"hasTranscript":has_text,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Context preference is soft: independent complete exchanges may be shorter. Metrics remain discourse heuristics."}),
     )
+}
+
+fn window_scores(
+    tracks: &[CalibratedTrack],
+    start: f64,
+    end: f64,
+    profile: &ClipProfile,
+) -> (f64, f64, serde_json::Map<String, Value>) {
+    let mut numerator = 0.0;
+    let mut denominator = 0.0;
+    let mut scores = serde_json::Map::new();
+    for track in tracks {
+        let Some((raw, calibrated, coverage)) = track.score(start, end) else {
+            continue;
+        };
+        let weight = *profile.fusion.weights.get(&track.name).unwrap_or(&0.0);
+        let effective = weight * track.quality * coverage;
+        numerator += effective * calibrated;
+        denominator += effective;
+        scores.insert(track.name.clone(),json!({"raw":raw,"calibrated":calibrated,"quality":track.quality,"coverage":coverage,"weight":weight,"effectiveWeight":effective}));
+    }
+    (numerator, denominator, scores)
+}
+
+/// Recompute comparable temporal features for a reviewed MP4 without changing
+/// its interval, bytes or review identity. Negatives remain scoreable below the
+/// production threshold; otherwise rejected clips would disappear from training.
+pub fn rescore_reviewed_interval(
+    mut candidate: ClipCandidate,
+    evidence: &Value,
+    bounds: TimeRange,
+    profile: &ClipProfile,
+) -> Result<ClipCandidate, String> {
+    profile.validate()?;
+    if !candidate.start.is_finite()
+        || !candidate.end.is_finite()
+        || !candidate.peak.is_finite()
+        || !bounds.start.is_finite()
+        || !bounds.end.is_finite()
+        || candidate.start < bounds.start
+        || candidate.end > bounds.end + 0.001
+        || candidate.end <= candidate.start
+    {
+        return Err("Intervalo revisto inválido.".into());
+    }
+    let mut tracks: Vec<Track> =
+        serde_json::from_value(evidence["tracks"].clone()).map_err(|e| e.to_string())?;
+    if tracks.len() > 4 || tracks.iter().any(|t| t.points.len() > 36000) {
+        return Err("Evidência de revisão demasiado extensa.".into());
+    }
+    let lag = lag_report(&mut tracks, bounds, &profile.fusion);
+    let tracks: Vec<_> = tracks
+        .into_iter()
+        .filter_map(|t| CalibratedTrack::new(t, profile))
+        .collect();
+    let mut cues: Vec<Cue> =
+        serde_json::from_value(evidence["transcript"]["segments"].clone()).unwrap_or_default();
+    cues.retain(|c| c.quality.is_finite() && c.quality >= 0.45);
+    let peak = candidate.peak.clamp(
+        candidate.start,
+        (candidate.end - 0.001).max(candidate.start),
+    );
+    let half = profile.fusion.coincidence_window_seconds / 2.0;
+    let left = (peak - half).max(candidate.start);
+    let right = (peak + half).min(candidate.end);
+    let (numerator, denominator, scores) = window_scores(&tracks, left, right, profile);
+    if denominator <= 0.0 {
+        return Err("Sem sinais comparáveis para recalibrar esta avaliação.".into());
+    }
+    let events = transcript_events(&cues, profile);
+    let (_, _, derived) = segment(peak, &cues, &events, &tracks, bounds, profile);
+    let original = candidate.scoring.clone();
+    let mut boundaries = original
+        .as_ref()
+        .map(|s| s["boundaries"].clone())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| derived.clone());
+    for key in ["momentStart", "momentEnd"] {
+        boundaries[key] = derived[key].clone();
+    }
+    boundaries["preRollActualSeconds"] =
+        json!((derived["momentStart"].as_f64().unwrap_or(peak) - candidate.start).max(0.0));
+    boundaries["reviewedIntervalUnchanged"] = json!(true);
+    let interest = numerator / denominator;
+    let quality = boundaries["boundaryQuality"].as_f64().unwrap_or(0.4);
+    let score = interest * (0.85 + 0.15 * quality);
+    candidate.scoring = Some(
+        json!({"version":2,"featureSchema":"temporal_window_v1","stage":"reviewed_interval", "clipScore":score*100.0,"interestScore":interest,
+        "signalScores":scores,"boundaries":boundaries,"chatLag":lag,"temporalWindow":{"start":left,"end":right,"seconds":profile.fusion.coincidence_window_seconds},
+        "evidenceCoverage":(denominator/profile.fusion.weights.values().sum::<f64>()).clamp(0.0,1.0),"probability":false,
+        "originalScoring":original,"rescoredFromStoredEvidence":true,"legacyEvidenceFallback":evidence["legacyEvidenceFallback"]}),
+    );
+    candidate.strength = score;
+    Ok(candidate)
 }
 
 pub fn rank(
@@ -618,7 +758,7 @@ pub fn rank(
         });
     }
     let lag = lag_report(&mut tracks, bounds, &profile.fusion);
-    let cues: Vec<Cue> = serde_json::from_value(
+    let mut cues: Vec<Cue> = serde_json::from_value(
         analysis
             .evidence
             .get("transcript")
@@ -640,6 +780,10 @@ pub fn rank(
     {
         return Err("Timeline da transcrição inválida.".into());
     }
+    cues.retain(|cue| cue.quality.is_finite() && cue.quality >= 0.45);
+    let primary_collected = tracks.iter().any(|t| {
+        (t.name == "audio" || t.name == "chat") && !t.points.is_empty() && t.quality > 0.0
+    });
     let tracks: Vec<_> = tracks
         .into_iter()
         .filter_map(|t| CalibratedTrack::new(t, profile))
@@ -690,30 +834,32 @@ pub fn rank(
             incomplete_short_events += 1;
             continue;
         }
-        let mut numerator = 0.0;
-        let mut denominator = 0.0;
-        let mut scores = serde_json::Map::new();
-        for track in &tracks {
-            let Some((raw, calibrated, coverage)) = track.score(start, end) else {
-                continue;
-            };
-            let weight = *profile.fusion.weights.get(&track.name).unwrap_or(&0.0);
-            let effective = weight * track.quality * coverage;
-            numerator += effective * calibrated;
-            denominator += effective;
-            scores.insert(track.name.clone(),json!({"raw":raw,"calibrated":calibrated,"quality":track.quality,"coverage":coverage,"weight":weight,"effectiveWeight":effective}));
-        }
+        let window_seconds = profile.fusion.coincidence_window_seconds;
+        let scoring_start = (peak - window_seconds / 2.0).max(start);
+        let scoring_end = (peak + window_seconds / 2.0).min(end);
+        let (numerator, denominator, scores) =
+            window_scores(&tracks, scoring_start, scoring_end, profile);
         if denominator <= 0.0 {
             continue;
         }
         // Sentence shape supplies context, not independent evidence of interest.
+        let primary_available = primary_collected;
         if profile.fusion.require_interest_evidence
+            && primary_available
             && !scores.iter().any(|(name, value)| {
-                name != "transcript"
+                (name == "audio" || name == "chat")
                     && value["effectiveWeight"].as_f64().unwrap_or(0.0) > 0.0
                     && value["calibrated"].as_f64().unwrap_or(0.0) >= profile.fusion.minimum_score
             })
         {
+            continue;
+        }
+        let stage = if profile.fusion.require_interest_evidence && !primary_available {
+            "prospect"
+        } else {
+            "verified_signals"
+        };
+        if stage == "prospect" && !scores.contains_key("heatmap") {
             continue;
         }
         let interest = numerator / denominator;
@@ -723,7 +869,14 @@ pub fn rank(
             continue;
         }
         let names = scores.keys().cloned().collect::<Vec<_>>().join(", ");
-        candidates.push(ClipCandidate{start,end,peak,strength:score,signal:"signal_fusion".into(),reason:format!("ClipScore {:.0}/100 · {names} · {:.1}s",score*100.0,end-start),scoring:Some(json!({"version":1,"clipScore":score*100.0,"interestScore":interest,"evidenceCoverage":(denominator/expected).clamp(0.0,1.0),"signalScores":scores,"boundaries":boundaries,"chatLag":lag,"probability":false}))});
+        let coincident = scores
+            .iter()
+            .filter(|(name, value)| {
+                (*name == "audio" || *name == "chat")
+                    && value["calibrated"].as_f64().unwrap_or(0.0) >= profile.fusion.minimum_score
+            })
+            .count();
+        candidates.push(ClipCandidate{start,end,peak,strength:score,signal:"signal_fusion".into(),reason:format!("{} {:.0}/100 · {names} · {:.1}s",if stage=="prospect"{"Prospect"}else{"ClipScore"},score*100.0,end-start),scoring:Some(json!({"version":2,"featureSchema":"temporal_window_v1","stage":stage,"clipScore":score*100.0,"interestScore":interest,"temporalWindow":{"start":scoring_start,"end":scoring_end,"seconds":window_seconds,"coincidentPrimarySignals":coincident,"aggregation":"0.65 calibrated peak + 0.35 calibrated mean in the same window"},"evidenceCoverage":(denominator/expected).clamp(0.0,1.0),"signalScores":scores,"boundaries":boundaries,"chatLag":lag,"probability":false}))});
     }
     candidates.sort_by(|a, b| {
         b.strength
@@ -753,6 +906,106 @@ pub fn rank(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distant_audio_and_chat_peaks_cannot_add_up_across_a_long_interaction() {
+        let profile = ClipProfile::default();
+        let cues = json!([{"start":10,"end":20,"text":"Why did that surprising thing happen?"},{"start":20,"end":70,"text":"Because the entire interaction had an unexpected and very funny ending!"}]);
+        let audio = points(100, &[(20, 22, 0.9)]);
+        let mut aligned = analysis(
+            json!([{"name":"audio","quality":0.9,"points":audio},{"name":"chat","quality":0.9,"points":points(100,&[(20,22,0.9)])}]),
+            cues.clone(),
+            &profile,
+        );
+        let mut distant = analysis(
+            json!([{"name":"audio","quality":0.9,"points":points(100,&[(20,22,0.9)])},{"name":"chat","quality":0.9,"points":points(100,&[(50,52,0.9)])}]),
+            cues,
+            &profile,
+        );
+        rank(
+            &mut aligned,
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        rank(
+            &mut distant,
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(aligned.clip_candidates[0].strength > distant.clip_candidates[0].strength + 0.20);
+        assert_eq!(
+            aligned.clip_candidates[0].scoring.as_ref().unwrap()["temporalWindow"]["coincidentPrimarySignals"],
+            2
+        );
+        assert!(distant.clip_candidates.iter().all(
+            |c| c.scoring.as_ref().unwrap()["temporalWindow"]["coincidentPrimarySignals"] == 1
+        ));
+    }
+    #[test]
+    fn uncertain_asr_does_not_define_context_boundaries() {
+        let profile = ClipProfile::default();
+        let mut value = analysis(
+            json!([{"name":"audio","quality":0.9,"points":points(100,&[(40,43,0.9)])}]),
+            json!([{"start":10,"end":80,"text":"A suspicious invented story.","quality":0.1}]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(!value.clip_candidates.is_empty());
+        assert_eq!(
+            value.clip_candidates[0].scoring.as_ref().unwrap()["boundaries"]["hasTranscript"],
+            false
+        );
+    }
+    #[test]
+    fn rejected_legacy_cuts_can_receive_temporal_features_without_changing_the_cut() {
+        let profile = ClipProfile::default();
+        let value = analysis(
+            json!([{"name":"audio","quality":0.45,"points":points(100,&[(50,53,0.9)])},{"name":"chat","quality":0.9,"points":points(100,&[(70,73,0.9)])}]),
+            json!([]),
+            &profile,
+        );
+        let candidate = ClipCandidate {
+            start: 5.0,
+            end: 30.0,
+            peak: 10.0,
+            strength: 0.9,
+            signal: "signal_fusion".into(),
+            reason: "Legacy cut".into(),
+            scoring: Some(json!({"version":1,"boundaries":{"version":2,"boundaryQuality":0.4}})),
+        };
+        let scored = rescore_reviewed_interval(
+            candidate,
+            &value.evidence,
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert_eq!((scored.start, scored.end, scored.peak), (5.0, 30.0, 10.0));
+        assert_eq!(scored.strength, 0.0);
+        assert_eq!(scored.scoring.as_ref().unwrap()["version"], 2);
+        assert_eq!(
+            scored.scoring.as_ref().unwrap()["originalScoring"]["version"],
+            1
+        );
+    }
     #[test]
     fn transcript_structure_alone_cannot_claim_an_interesting_moment() {
         let mut profile = ClipProfile::default();
@@ -792,11 +1045,15 @@ mod tests {
                 start: 50.0,
                 end: 55.0,
                 text: "Why did it happen?".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 55.0,
                 end: 75.0,
                 text: "Because we chose the wrong answer!".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
         ];
         let events = vec![(50.0, 75.0)];
@@ -850,26 +1107,36 @@ mod tests {
                 start: 2.0,
                 end: 7.0,
                 text: "There is some setup to this story.".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 7.0,
                 end: 12.0,
                 text: "But he had a different plan.".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 12.0,
                 end: 17.0,
                 text: "Then everything started going wrong.".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 17.0,
                 end: 23.0,
                 text: "So he tried the obvious solution.".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 23.0,
                 end: 29.0,
                 text: "And that made the ending even funnier!".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
         ];
         let events = transcript_events(&cues, &profile);
@@ -950,21 +1217,29 @@ mod tests {
                 start: 3.0,
                 end: 6.0,
                 text: "Why is that funny?".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 6.0,
                 end: 10.0,
                 text: "Because it was the wrong person!".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 20.0,
                 end: 23.0,
                 text: "What was the price?".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
             Cue {
                 start: 23.0,
                 end: 28.0,
                 text: "It was free!".into(),
+                quality: 1.0,
+                semantic: Value::Null,
             },
         ];
         assert_eq!(

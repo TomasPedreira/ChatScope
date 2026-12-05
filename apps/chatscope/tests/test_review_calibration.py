@@ -12,7 +12,7 @@ def add_video(store, identity, count=12, reverse=False, category='selection'):
     for i in range(count):
         approved=i%2==0
         good=approved != reverse
-        candidate={'start':i*30,'end':i*30+20,'scoring':{'version':1,'boundaries':{'version':2},'signalScores':{
+        candidate={'start':i*30,'end':i*30+20,'scoring':{'version':2,'featureSchema':'temporal_window_v1','stage':'verified_signals','boundaries':{'version':2},'signalScores':{
             'heatmap':{'calibrated':.9 if good else .1,'quality':.9,'coverage':1},
             'audio':{'calibrated':.1 if good else .9,'quality':.8,'coverage':1},
             'transcript':{'calibrated':.5,'quality':.75,'coverage':1}}}}

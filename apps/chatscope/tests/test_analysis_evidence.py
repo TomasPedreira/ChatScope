@@ -101,7 +101,8 @@ class EvidenceCollectionTests(unittest.TestCase):
         self.assertGreater(max(p["value"] for p in chat_track(timeline, 0, 10)["points"]), .5)
         text = {"quality": .9, "segments": [{"start": 1, "end": 4, "text": "Why did you do that?"}, {"start": 4, "end": 9, "text": "Because I thought it was funny!"}]}
         signal = transcript_track(text, 0, 12)
-        self.assertGreater(max(p["value"] for p in signal["points"]), .55)
+        self.assertEqual(max(p['value'] for p in signal['points']),0,'Question/answer structure alone is not evidence of humor.')
+        self.assertIn('question_mark',signal['features']['removedBonuses'])
 
     def test_analysis_combines_text_and_chat_without_reconstructed_overlay(self):
         with TemporaryDirectory() as folder:

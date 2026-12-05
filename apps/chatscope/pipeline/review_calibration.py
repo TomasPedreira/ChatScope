@@ -8,8 +8,8 @@ import json
 import math
 from datetime import datetime, timezone
 
-BASE_WEIGHTS = {'heatmap': .30, 'chat': .20, 'transcript': .10, 'audio': .40}
-ALGORITHM_VERSION = 2
+BASE_WEIGHTS = {'heatmap': .10, 'chat': .40, 'transcript': .05, 'audio': .45}
+ALGORITHM_VERSION = 3
 
 
 def scope_key(source):
@@ -26,7 +26,7 @@ def video_key(record):
 def features(record):
     result = {}
     scoring = record['candidate'].get('scoring') or {}
-    if scoring.get('version') != 1 or (scoring.get('boundaries') or {}).get('version') != 2:
+    if scoring.get('version') != 2 or scoring.get('featureSchema')!='temporal_window_v1' or scoring.get('learningEligible') is False or (scoring.get('boundaries') or {}).get('version') != 2 or scoring.get('stage')=='prospect':
         return result
     for name, value in (scoring.get('signalScores') or {}).items():
         if name not in BASE_WEIGHTS:

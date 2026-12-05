@@ -13,6 +13,30 @@ use tokio::io::AsyncWriteExt;
 fn prepare_worker_runtime(root: &Path) -> Result<PathBuf, String> {
     let files = [
         (
+            "model_assets.py",
+            include_str!("../../pipeline/model_assets.py"),
+        ),
+        (
+            "audio_events.py",
+            include_str!("../../pipeline/audio_events.py"),
+        ),
+        (
+            "semantic_context.py",
+            include_str!("../../pipeline/semantic_context.py"),
+        ),
+        (
+            "text_signals.py",
+            include_str!("../../pipeline/text_signals.py"),
+        ),
+        (
+            "transcript_quality.py",
+            include_str!("../../pipeline/transcript_quality.py"),
+        ),
+        (
+            "boundary_calibration.py",
+            include_str!("../../pipeline/boundary_calibration.py"),
+        ),
+        (
             "clip_presentation.py",
             include_str!("../../pipeline/clip_presentation.py"),
         ),
@@ -288,7 +312,12 @@ pub async fn run_media_worker(
             .take(2400)
             .collect::<String>());
     }
-    if output.stdout.len() > 4_000_000 {
+    let limit = if request["action"] == "feedback" && request["operation"] == "gallery_prepare" {
+        16_000_000
+    } else {
+        4_000_000
+    };
+    if output.stdout.len() > limit {
         return Err("Resposta do worker demasiado grande.".into());
     }
     serde_json::from_slice(&output.stdout).map_err(|_| "O worker devolveu dados inválidos.".into())

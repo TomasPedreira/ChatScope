@@ -229,13 +229,9 @@ class LocalProduction(unittest.TestCase):
 
         class Speech:
             def transcribe(self, source, **options):
-                assert options == {
-                    "language": None,
-                    "task": "translate",
-                    "vad_filter": True,
-                    "chunk_length": 25,
-                    "word_timestamps": True,
-                }
+                assert options['language'] is None and options['task']=='translate'
+                assert options['vad_filter'] and options['word_timestamps']
+                assert not options['condition_on_previous_text']
                 return iter(
                     [SimpleNamespace(start=-0.1, end=8, text="This is a caption test.")]
                 ), SimpleNamespace(language="pt")

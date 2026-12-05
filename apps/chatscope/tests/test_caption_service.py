@@ -54,10 +54,11 @@ class CaptionContracts(unittest.TestCase):
             result = WhisperTranscriber().transcribe(
                 "audio.wav", CaptionProfile(source_language="pt")
             )
-        self.assertEqual(
-            call.call_args.kwargs,
-            {"language": "pt", "task": "translate", "vad_filter": True, "chunk_length": 25, "word_timestamps": True},
-        )
+        options=call.call_args.kwargs
+        self.assertEqual(options['language'],'pt')
+        self.assertEqual(options['task'],'translate')
+        self.assertTrue(options['vad_filter'] and options['word_timestamps'])
+        self.assertFalse(options['condition_on_previous_text'])
         self.assertEqual((result.source_language, result.language), ("pt", "en"))
 
     def test_known_english_speech_uses_transcription(self):

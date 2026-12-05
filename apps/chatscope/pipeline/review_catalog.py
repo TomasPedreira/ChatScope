@@ -8,6 +8,7 @@ from .review_feedback import interval_key
 from .review_calibration import WeightCalibrator, safe_evaluate, scope_key
 from .subtitle_editing import read_json
 from .clip_presentation import timestamp_title, source_folder
+from .boundary_calibration import BoundaryCalibrator,safe_boundary_evaluate
 
 
 def allowed(path, roots):
@@ -106,7 +107,10 @@ def catalog(request, store):
 
 
 def public_item(item):
-    return {k:v for k,v in item.items() if k not in ('profile','analysisCandidates','source')}
+    result={k:v for k,v in item.items() if k not in ('profile','analysisCandidates','source')}
+    if result.get('review'):
+        result['review']={key:result['review'].get(key) for key in ('id','decision','reason','category','correctedRange','updatedAt')}
+    return result
 
 
 def gallery_request(request, store):
@@ -123,22 +127,56 @@ def gallery_request(request, store):
                 state = calibrator.state(item['source'])
                 records = calibrator.records(item['source'])
                 state['progress'] = {'eligible':len(records),'minimum':30,'videos':len({r['source']['id'] for r in records})}
+                boundary=BoundaryCalibrator(store)
+                state['boundaries']=boundary.state(item['source'])
+                state['boundaries']['eligible']=len(boundary.records(item['source']))
                 learning[scope] = state
         return {'date':request['date'],'clips':[public_item(c) for c in items], 'learning':list(learning.values()), 'warnings':warnings}
     item = next((c for c in items if c['id'] == request.get('itemId')),None)
     if item is None:
         raise ValueError('O clip já não está neste lote. Atualiza a lista.')
     if operation == 'gallery_rollback':
-        return calibrator.rollback(item['source'])
-    if operation not in ('gallery_open','gallery_record'):
+        return {'weights':calibrator.rollback(item['source']),'boundaries':BoundaryCalibrator(store).rollback(item['source'])}
+    if operation not in ('gallery_open','gallery_record','gallery_prepare'):
         raise ValueError('Operação da galeria desconhecida.')
     if file_sha256(item['path']) != item['sha256']:
         raise ValueError('O MP4 mudou e não corresponde ao projeto. A revisão não foi guardada.')
+    if operation=='gallery_prepare':
+        # Internal Tauri transport. Keep raw signal distributions for the same
+        # calibrator, but strip unrelated text/model frame reports from the IPC.
+        from .text_signals import TextInterestScorer
+        job=read_json(item['manifestPath']);original=job.get('analysisEvidence') or {}
+        transcript=json.loads(json.dumps(original.get('transcript') or {'segments':[]}))
+        left=max(item['source'].get('start',0),item['moment']['start']-180)
+        right=min(item['source'].get('end') or item['source'].get('duration') or item['moment']['end']+180,item['moment']['end']+180)
+        cues=[c for c in transcript.get('segments',[]) if c['end']>left and c['start']<right]
+        unknown=any('quality' not in cue for cue in cues)
+        for cue in cues:cue.setdefault('quality',min(.5,transcript.get('quality',.5)))
+        transcript['segments']=cues
+        if unknown:transcript['quality']=min(.5,transcript.get('quality',.5))
+        if not transcript.get('quality') and cues:transcript['quality']=sum(c['quality'] for c in cues)/len(cues)
+        classified=original.get('audioEvents',{}).get('status')=='available' or any(r.get('audioEvents',{}).get('status')=='available' for r in original.get('refinement',{}).get('regions',[]))
+        tracks=[]
+        for track in original.get('tracks',[]):
+            if track['name']=='transcript':continue
+            copied={k:track[k] for k in ('name','quality','points') if k in track}
+            if copied['name']=='audio' and not classified:copied['quality']=min(.45,copied.get('quality',.45))
+            tracks.append(copied)
+        if cues and right-left<=36000:
+            tracks.append(TextInterestScorer().track(transcript,left,right))
+        frames=list(original.get('audioEvents',{}).get('frames',[]))
+        for region in original.get('refinement',{}).get('regions',[]):frames.extend(region.get('audioEvents',{}).get('frames',[]))
+        peak=item['moment'].get('peak',(item['moment']['start']+item['moment']['end'])/2)
+        selected=[frame for frame in frames if frame['start']<peak+3 and frame['end']>peak-3]
+        audio_summary={name:sum(frame[name] for frame in selected)/len(selected) for name in ('laughter','excitedSpeech','speech','music','noise','silence')} if selected else None
+        evidence={'tracks':tracks,'transcript':transcript,'legacyEvidenceFallback':unknown or not classified,'audioSummary':audio_summary}
+        return {'item':public_item(item),'source':item['source'],'profile':item['profile'],'candidates':item['analysisCandidates'],'evidence':evidence}
     if operation == 'gallery_open':
         return public_item(item)
     category = request.get('category','unspecified')
     if request['decision'] == 'rejected' and category == 'unspecified':
         raise ValueError('Escolhe o motivo da rejeição para separar seleção de problemas técnicos.')
     store.record_analysis(item['source'],item['analysisCandidates'],item['profile'])
-    label = store.record(item['source'],item['moment'],request['decision'],request.get('reason',''),category)
-    return {'label':label,'learning':safe_evaluate(store,item['source']),'metrics':store.metrics(item['source'])}
+    label = store.record(item['source'],item['moment'],request['decision'],request.get('reason',''),category,request.get('correctedRange'))
+    learning=safe_evaluate(store,item['source']);learning['boundaries']=safe_boundary_evaluate(store,item['source'])
+    return {'label':label,'learning':learning,'metrics':store.metrics(item['source'])}

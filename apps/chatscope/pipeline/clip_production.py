@@ -39,6 +39,7 @@ def render_clip_batch(request):
         "detectionReport": request.get("detectionReport"),
         "analysisEvidence": request.get("analysisEvidence"),
         "analysisCandidates": request.get("analysisCandidates"),
+        "mediaWindows": request.get("mediaWindows"),
         "recordingStartedAt": request.get("recordingStartedAt"),
         "clips": [
             {"index": i, "moment": item, "status": "queued"}
@@ -58,6 +59,8 @@ def render_clip_batch(request):
                 clip["status"] = "acquiring"
                 save_production_manifest(job_folder, output_root, manifest)
                 clip_candidate = clip["moment"]
+                if request['clipProfile'].get('fusion',{}).get('requireInterestEvidence',True) and (clip_candidate.get('scoring') or {}).get('stage')=='prospect':
+                    raise ValueError('Prospect de heatmap ainda sem confirmação de áudio/chat. Analisa o intervalo antes de exportar.')
                 clip_start_seconds, clip_end_seconds = float(
                     clip_candidate["start"]
                 ), float(clip_candidate["end"])
@@ -104,6 +107,12 @@ def render_clip_batch(request):
                             "end": clip_end_seconds,
                         }
                 local_master_path = request.get("localMedia")
+                media_origin=request.get('mediaOrigin',0)
+                if not local_master_path:
+                    covering=[window for window in request.get('mediaWindows') or [] if window['start']<=clip_start_seconds+.001 and window['end']>=clip_end_seconds-.001]
+                    if covering:
+                        cached=min(covering,key=lambda w:w['end']-w['start'])
+                        local_master_path=cached['path'];media_origin=cached['origin']
                 if local_master_path:
                     local_master_path = Path(local_master_path).resolve(strict=True)
                     if bounds[
@@ -114,7 +123,7 @@ def render_clip_batch(request):
                         raise ValueError(
                             "O master não pertence à cache desta aplicação."
                         )
-                    master_source_offset_seconds = request.get("mediaOrigin", 0)
+                    master_source_offset_seconds = media_origin
                 else:
                     if bounds["kind"].endswith("_live") or bounds["kind"] == "live":
                         raise ValueError(

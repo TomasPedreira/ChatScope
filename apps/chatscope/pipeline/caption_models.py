@@ -61,3 +61,4 @@ class TimedTranscript:
     provider: str
     model: str
     task: str
+    diagnostics: dict | None = None

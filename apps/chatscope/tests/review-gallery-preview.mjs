@@ -31,7 +31,7 @@ await page.addInitScript(()=>{
     if(args.operation==='list')return data();
     if(args.operation==='open')return structuredClone(clips.find(c=>c.id===args.itemId));
     if(args.operation==='record'){
-      const clip=clips.find(c=>c.id===args.itemId);clip.review={decision:args.decision,category:args.category,reason:args.reason};
+      const clip=clips.find(c=>c.id===args.itemId);clip.review={decision:args.decision,category:args.category,reason:args.reason,correctedRange:args.correctedRange};
       return {label:structuredClone(clip.review),learning:{status:'waiting_for_reviews'}};
     }
     throw new Error('Unexpected operation '+args.operation);
@@ -48,12 +48,15 @@ try{
   assert.match(await page.locator('#gallery-status').textContent(),/Escolhe o motivo/);
   assert.equal(await page.evaluate(()=>window.galleryCalls.filter(c=>c.args.operation==='record').length),0);
   await page.locator('#gallery-category').selectOption('context');
+  await page.locator('#gallery-corrected-start').fill('00:00:00.000');
+  await page.locator('#gallery-corrected-end').fill('00:00:45.000');
   await page.locator('#gallery-reason').fill('<img src=x onerror=window.injected=true>');
   await page.locator('#gallery-reject').click();
   await page.waitForFunction(()=>document.querySelector('#gallery-count').textContent.includes('1 rejeitados'));
   const record=await page.evaluate(()=>window.galleryCalls.find(c=>c.args.operation==='record'));
   assert.equal(record.args.category,'context');
   assert.equal(record.args.itemId,'0');
+  assert.deepEqual(record.args.correctedRange,{start:0,end:45});
   assert(!await page.evaluate(()=>window.injected));
   await page.locator('#gallery-next').click();
   await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent==='00:00:15.000');

@@ -65,17 +65,23 @@ class FeedbackStore:
         with self.connect() as db:
             db.execute("INSERT OR REPLACE INTO analysis_windows VALUES (?,?,?)", (analysis_window_key(source), key, json.dumps(payload, allow_nan=False)))
 
-    def record(self, source, candidate, decision, reason="", category="unspecified"):
+    def record(self, source, candidate, decision, reason="", category="unspecified", corrected_range=None):
         if decision not in ("approved", "rejected", "missed") or not isinstance(reason, str) or len(reason) > 2000:
             raise ValueError("Decisão de revisão inválida.")
         if category not in ("selection", "context", "duration", "captions", "production", "duplicate", "unspecified"):
             raise ValueError("Categoria de revisão inválida.")
         if decision == "approved":
             category = "selection"
+        if corrected_range is not None:
+            if decision!='rejected' or category not in ('context','duration') or not isinstance(corrected_range,dict) or set(corrected_range)!={'start','end'}:
+                raise ValueError('A correção de tempos exige uma rejeição por contexto ou duração.')
+            interval_key(source,corrected_range)
+            if corrected_range['end']>(source.get('duration') or source.get('end') or float('inf'))+.001:
+                raise ValueError('O corte corrigido fica fora do vídeo.')
         identity = interval_key(source, candidate)
         if candidate["start"] < source.get("start", 0) - .001 or candidate["end"] > (source.get("end") or source.get("duration") or float("inf")) + .001:
             raise ValueError("A revisão está fora do intervalo analisado.")
-        payload = {"id": identity, "source": source, "candidate": candidate, "decision": decision, "reason": reason, "category": category,
+        payload = {"id": identity, "source": source, "candidate": candidate, "decision": decision, "reason": reason, "category": category, 'correctedRange':corrected_range,
                    "policyVersion": (candidate.get("scoring") or {}).get("version"), "updatedAt": datetime.now(timezone.utc).isoformat()}
         encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
         if len(encoded.encode()) > 256000:
@@ -84,7 +90,7 @@ class FeedbackStore:
             previous = db.execute("SELECT payload FROM reviews WHERE id=?", (identity,)).fetchone()
             if previous:
                 old = json.loads(previous[0])
-                if old["decision"] == decision and old["reason"] == reason and old.get("category", "unspecified") == category:
+                if old["decision"] == decision and old["reason"] == reason and old.get("category", "unspecified") == category and old.get('correctedRange')==corrected_range and (old['candidate'].get('scoring') or {}).get('featureSchema')==(candidate.get('scoring') or {}).get('featureSchema'):
                     return old
             db.execute("INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?,?)", (identity, source_key(source), str(source["kind"]), decision, reason, encoded, payload["updatedAt"]))
             db.execute("INSERT INTO history(review_id,payload,created) VALUES (?,?,?)", (identity, encoded, payload["updatedAt"]))
@@ -143,11 +149,18 @@ def feedback_request(request):
         return gallery_request(request, store)
     if operation == "resolve_weights":
         from .review_calibration import WeightCalibrator
-        return WeightCalibrator(store).resolve(request["source"], request["weights"])
+        from .boundary_calibration import BoundaryCalibrator
+        result=WeightCalibrator(store).resolve(request["source"], request["weights"])
+        result['boundaries']=BoundaryCalibrator(store).resolve(request['source'],request.get('boundaries',{}))
+        return result
     if operation == "record":
-        label = store.record(request["source"], request["candidate"], request["decision"], request.get("reason", ""), request.get("category", "unspecified"))
+        if request.get('candidates') is not None:
+            store.record_analysis(request['source'],request['candidates'],request.get('profile',{}))
+        label = store.record(request["source"], request["candidate"], request["decision"], request.get("reason", ""), request.get("category", "unspecified"),request.get('correctedRange'))
         from .review_calibration import safe_evaluate
-        return {"label": label, "metrics": store.metrics(request["source"]), "learning": safe_evaluate(store, request["source"])}
+        from .boundary_calibration import safe_boundary_evaluate
+        learning=safe_evaluate(store,request['source']);learning['boundaries']=safe_boundary_evaluate(store,request['source'])
+        return {"label": label, "metrics": store.metrics(request["source"]), "learning": learning}
     if operation == "analysis":
         store.record_analysis(request["source"], request["candidates"], request["profile"])
         return store.metrics(request["source"])

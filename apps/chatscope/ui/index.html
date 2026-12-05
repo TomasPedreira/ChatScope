@@ -22,6 +22,9 @@
         <label><input id="fusion-enabled" type="checkbox" checked> Combinar sinais disponíveis</label>
         <label><input id="analysis-transcript" type="checkbox" checked> Analisar texto da conversa</label>
         <label><input id="analysis-chat" type="checkbox" checked> Analisar reações do chat</label>
+        <label><input id="analysis-audio-classes" type="checkbox" checked> Distinguir riso, fala, música e ruído</label>
+        <label><input id="analysis-semantics" type="checkbox" checked> Analisar continuidade do assunto</label>
+        <label>Coincidência dos sinais <input id="analysis-coincidence" type="number" min="2" max="15" value="6"> s</label>
         <label>ClipScore mínimo <input id="minimum-score" type="number" min="0" max="100" value="35"> /100</label>
         <label>Atraso do chat <input id="analysis-chat-lag" type="number" min="0" max="30" placeholder="auto"> s</label>
         <label>Antes do pico <input id="clip-before" type="number" min="0" max="180" step="1" value="20"> s</label>
@@ -111,8 +114,10 @@
       <div class="gallery-toolbar"><button id="gallery-prev" type="button">Anterior</button><button id="gallery-next" type="button">Seguinte</button><button id="gallery-edit" type="button">Editar legendas</button></div>
       <label>Motivo da rejeição <select id="gallery-category"><option value="">Escolher…</option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select></label>
       <label>Comentário opcional <textarea id="gallery-reason" rows="2" maxlength="2000"></textarea></label>
+      <fieldset id="gallery-correction" class="hidden"><legend>Corte correto no vídeo original (opcional)</legend><label>Início <input id="gallery-corrected-start" placeholder="HH:MM:SS.mmm"></label><label>Fim <input id="gallery-corrected-end" placeholder="HH:MM:SS.mmm"></label><p>Indica ambos os tempos para ensinar quanto contexto e reação faltam ou sobram. Um comentário sem tempos não altera os limites automaticamente.</p></fieldset>
       <div class="gallery-toolbar"><button id="gallery-approve" type="button">Aprovar</button><button id="gallery-reject" type="button">Rejeitar</button></div>
       <p id="gallery-status" role="status" aria-live="polite"></p><p id="gallery-warnings" class="error"></p>
+      <details><summary>Sinais e contributos deste corte</summary><div id="gallery-signals"></div></details>
       <details class="gallery-learning"><summary>Aprendizagem dos pesos</summary><label><input id="gallery-learning" type="checkbox" checked> Aplicar aprendizagem nas próximas análises</label><p id="gallery-learning-state"></p><p>Aprende com aprovações e rejeições por falta de interesse. Contexto, duração e legendas ficam registados à parte. Um vídeo fica reservado para validação; ajustes limitados a 5 pontos percentuais por sinal. Os clips atuais mantêm-se.</p><button id="gallery-rollback" type="button">Repor versão anterior</button></details>
     </section></div>
   </dialog>

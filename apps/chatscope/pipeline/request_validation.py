@@ -26,14 +26,20 @@ def validate_clip_profile(profile):
     boundaries = profile.get("boundaries", {})
     if not isinstance(fusion, dict) or not isinstance(boundaries, dict):
         raise ValueError("Perfil de análise inválido.")
-    for key in ("enabled", "transcript", "chat", "audio", "useReviewWeights", "requireInterestEvidence"):
+    for key in ("enabled", "transcript", "chat", "audio", "useReviewWeights", "requireInterestEvidence", "audioClassification", "semanticContext"):
         if key in fusion and type(fusion[key]) is not bool:
             raise ValueError("Opção de signal fusion inválida.")
-    weights = fusion.get("weights", {"heatmap": .30, "chat": .20, "transcript": .10, "audio": .40})
+    weights = fusion.get("weights", {"heatmap": .10, "chat": .40, "transcript": .05, "audio": .45})
     if not isinstance(weights, dict) or not weights or set(weights)-{"heatmap", "audio", "chat", "transcript"} or any(type(v) not in (int,float) or not math.isfinite(v) or not 0 <= v <= 1 for v in weights.values()) or sum(weights.values()) <= 0:
         raise ValueError("Pesos de signal fusion inválidos.")
     if fusion.get("transcriptModel", "small") not in ("tiny", "base", "small", "medium", "large-v3"):
         raise ValueError("Modelo de análise inválido.")
+    coincidence=fusion.get('coincidenceWindowSeconds',6)
+    if type(coincidence) not in (int,float) or not math.isfinite(coincidence) or not 2<=coincidence<=15:
+        raise ValueError('Janela de coincidência inválida.')
+    if 'textFeatureWeights' in fusion:
+        from .text_signals import TextInterestScorer
+        TextInterestScorer(fusion['textFeatureWeights'])
     minimum_score, lag, maximum_lag = fusion.get("minimumScore", .35), fusion.get("chatLagSeconds"), fusion.get("maximumChatLagSeconds", 15)
     if type(minimum_score) not in (int,float) or not math.isfinite(minimum_score) or not 0 <= minimum_score <= 1 or type(maximum_lag) is not int or not 0 <= maximum_lag <= 30 or (lag is not None and (type(lag) not in (int,float) or not math.isfinite(lag) or not 0 <= lag <= 30)):
         raise ValueError("Score ou atraso do chat inválido.")

@@ -102,6 +102,7 @@ pub fn analyze_with_profile(
     Ok((
         source,
         Analysis {
+            media_windows: vec![],
             points: heatmap.clone(),
             signal: "youtube_heatmap".into(),
             evidence: serde_json::json!({}),

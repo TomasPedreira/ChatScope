@@ -129,6 +129,13 @@ pub fn build_render_job_request(
             "Seleciona intervalos válidos com até 180 segundos (fila técnica até 1000).".into(),
         );
     }
+    if clip_profile.fusion.require_interest_evidence
+        && clip_candidates
+            .iter()
+            .any(|c| c.scoring.as_ref().is_some_and(|s| s["stage"] == "prospect"))
+    {
+        return Err("O heatmap só encontrou prospects. Falta confirmar áudio ou chat antes de produzir estes clips.".into());
+    }
     let mut source = source.clone();
     source.end = Some(end);
     Ok(
@@ -138,6 +145,7 @@ pub fn build_render_job_request(
         "analysisEvidence":analysis.map(|a| &a.evidence),
         "analysisCandidates":analysis.map(|a| &a.clip_candidates),
         "localMedia":analysis.and_then(|a|a.local_media.clone()),"mediaOrigin":analysis.map_or(0.0,|a|a.master_source_offset_seconds),
+        "mediaWindows":analysis.map(|a| &a.media_windows),
         "localChat":analysis.and_then(|a|a.local_chat.clone()),
         "recordingStartedAt":analysis.and_then(|a|a.recording_started_at)}),
     )

@@ -80,7 +80,7 @@ pub(crate) async fn run_media_job(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(production_paths::daily_output_root);
     let cancel = Arc::new(AtomicBool::new(false));
-    let (source, analysis) = if let Some(path) = job.get("analysisPath") {
+    let (source, mut analysis) = if let Some(path) = job.get("analysisPath") {
         let path = path
             .as_str()
             .ok_or("analysisPath deve indicar um ficheiro JSON local.")?;
@@ -137,6 +137,20 @@ pub(crate) async fn run_media_job(args: &[String]) -> Result<(), String> {
         .await?
     };
     let production = if job["produce"].as_bool().unwrap_or(false) {
+        if crate::media_refinement::has_prospects(&analysis) {
+            let root = job["outputRoot"]
+                .as_str()
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(production_paths::daily_output_root);
+            analysis = crate::media_refinement::refine_prospects(
+                &source,
+                analysis,
+                &profile,
+                Arc::new(AtomicBool::new(false)),
+                root,
+            )
+            .await?;
+        }
         let mut manager = clip_production::ClipProductionManager::new(
             job["outputRoot"]
                 .as_str()
@@ -289,9 +303,7 @@ pub(crate) async fn run_review_job(args: &[String]) -> Result<(), String> {
         .get("outputRoot")
         .cloned()
         .unwrap_or_else(|| serde_json::json!(production_paths::daily_output_root()));
-    let result =
-        media_worker_client::run_media_worker(&request, Arc::new(AtomicBool::new(false)), 30)
-            .await?;
+    let result = crate::review_service::feedback_request(request.clone()).await?;
     if let Some(output) = request["output"].as_str() {
         production_store::write_json_atomically(std::path::Path::new(output), &result)?;
     }

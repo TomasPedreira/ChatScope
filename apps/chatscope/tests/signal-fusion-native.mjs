@@ -68,7 +68,7 @@ for identity in ('train-a','train-b','train-c'):
     for i in range(12):
         approved=i%2==0
         values={'heatmap':.9 if approved else .1,'audio':.1 if approved else .9,'transcript':.5}
-        scoring={'version':1,'boundaries':{'version':2},'signalScores':{n:{'calibrated':v,'quality':.8,'coverage':1} for n,v in values.items()}}
+        scoring={'version':2,'featureSchema':'temporal_window_v1','stage':'verified_signals','boundaries':{'version':2},'signalScores':{n:{'calibrated':v,'quality':.8,'coverage':1} for n,v in values.items()}}
         store.record(source,{'start':i*30,'end':i*30+20,'scoring':scoring},'approved' if approved else 'rejected',category='selection')
 print(json.dumps(WeightCalibrator(store).evaluate(source)))
 `,outputRoot],{cwd:root,windowsHide:true,encoding:'utf8'}));
@@ -109,6 +109,6 @@ const optedOut=await run('opt-out',{
   clipProfile:{fusion:{useReviewWeights:false,transcript:false,chat:false}},
 });
 assert.equal(optedOut.video.evidence.reviewWeights.applied,false);
-assert.equal(optedOut.video.clipProfile.fusion.weights.audio,.4);
+assert.equal(optedOut.video.clipProfile.fusion.weights.audio,.45);
 await writeFile(path.join(folder,'verification.json'),JSON.stringify({durations:clips.map(c=>c.duration),metrics},null,2));
 console.log(JSON.stringify({test:'signal-fusion-native',clips:clips.length,durations:clips.map(c=>c.duration),approvalRate:metrics.approvalRate,hashes:'verified',reviewPersistence:'passed',folder}));
