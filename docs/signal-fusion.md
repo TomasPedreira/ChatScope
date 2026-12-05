@@ -25,7 +25,7 @@ flowchart TD
 
 `TranscriptService` prefers public original-language YouTube captions, manual before automatic. Its second provider uses an already cached faster-whisper model with `task=transcribe`. Analysis never translates text or implicitly downloads models. Text is collected once: native captions and Whisper are alternative providers, not independent votes. Repeated jobs reuse transcripts keyed by source, interval, model, schema and local-file identity where applicable. Failures are not cached as successful transcripts.
 
-The current text analyzer is **discourse heuristics v1**, not a semantic LLM or a humor classifier. It uses question/answer proximity, completed sentences, reaction expressions and discourse markers. Its limitations are exposed as `textAnalyzer` and `semanticModel:false` in evidence. It can propose candidates independently from audio peaks. Multilingual speech recognition is provided by Whisper; the current discourse lexicon principally covers English and Portuguese.
+The current text analyzer is **discourse heuristics v1**, not a semantic LLM or a humor classifier. It uses question/answer proximity, completed sentences, reaction expressions and discourse markers. Its limitations are exposed as `textAnalyzer` and `semanticModel:false` in evidence. It can propose candidate anchors independently from audio peaks; the default final interest gate also requires audio, chat or heatmap evidence. Multilingual speech recognition is provided by Whisper; the current discourse lexicon principally covers English and Portuguese.
 
 `ChatProviderRegistry` supplies actual timestamped YouTube/Twitch/Kick messages. One-second activity features combine message count, reaction ratio and distinct participants; a single participant cannot create a chat peak through repetition alone. Live message collection starts with the media recording and is rebased to its clock. This evidence is independent from the original chat panel used for rendering: no reconstructed chat is introduced.
 
@@ -44,7 +44,7 @@ interestScore = sum(effectiveWeight × calibrated) / sum(effectiveWeight)
 ClipScore = 100 × interestScore × (0.85 + 0.15 × boundaryQuality)
 ```
 
-Initial experimental weights are heatmap 0.35, chat 0.25, transcript 0.30 and audio 0.10. They are configurable per profile and renormalized over usable evidence. `evidenceCoverage` reports the usable quality-weighted contribution relative to configured evidence; it is not confidence in virality. Provider quality constants are engineering priors, not learned probabilities. Review data does not silently alter weights.
+Initial experimental weights are heatmap 0.30, chat 0.20, transcript 0.10 and audio 0.40. They are configurable per profile and renormalized over usable evidence. `evidenceCoverage` reports the usable quality-weighted contribution relative to configured evidence; it is not confidence in virality. Provider quality constants are engineering priors, not learned probabilities. Versioned review models may replace the defaults only after the configured validation.
 
 Candidate anchors are the union of per-signal peaks above `mean + k × standardDeviation`, plus qualifying transcript discourse events. The final minimum ClipScore is separately configurable. No candidate count is filled. Raw/calibrated values, weights, quality, temporal coverage, calibration version and boundary metrics are saved with candidates and production manifests.
 
@@ -58,7 +58,7 @@ The correction applies **only to detection**. The official chat recording and it
 
 The default `adaptive` mode treats a coherent interaction as the editorial unit. It may contain several questions, answers, jokes and reactions. Punctuation, a new question, a punchline or reaching the preferred length do not end it. Explicit topic resets or new greetings with supporting context, sustained pauses (six seconds by default) and the configured maximum can end an event. Setup and payoff stay together. These are conservative EN/PT discourse heuristics, not semantic understanding. Separate interactions can still produce separate clips inside a minute.
 
-`preferredMinimumSeconds` defaults to 35 as a soft context preference, independent of the hard `minimumSeconds` limit. It is not a target duration or a reason to split a continuing interaction. Transcript-backed candidates below that preference require a completed question/answer exchange with at least eight words; isolated short replies are omitted rather than padded with unrelated footage. This lexical check is an explainable heuristic, not proof of a punchline or semantic completeness. `rejectedIncompleteShortEvents` records those omissions. Complete isolated interactions may remain shorter. Context pre-roll is snapped to whole cues and bounded by the previous interaction; reaction padding stops before the next one. Transcript-free cuts preserve the requested setup instead of moving it forward to the nearest quiet sample. Optional pre-roll is dropped before truncating a payoff at the maximum duration. Boundary metadata is version 2.
+`preferredMinimumSeconds` defaults to 35 as a soft context preference, independent of the hard `minimumSeconds` limit. It is not a target duration or a reason to split a continuing interaction. Transcript-backed candidates below that preference require a completed question/answer exchange with at least eight words; isolated short replies are omitted rather than padded with unrelated footage. This lexical check is an explainable heuristic, not proof of a punchline or semantic completeness. `rejectedIncompleteShortEvents` records those omissions. Complete isolated interactions may remain shorter. Context pre-roll is snapped to whole cues and bounded by the previous interaction; reaction padding stops before the next one. Transcript-free cuts preserve the requested setup instead of moving it forward to the nearest quiet sample. Optional setup may shrink at the maximum duration; the explicit preamble is retained where media bounds permit. Boundary metadata is version 2.
 
 Minimum and maximum durations constrain valid cuts; they are not targets. Context completeness, payoff punctuation, event focus, boundary quality and non-speech ratio are recorded. Silence is not automatically classified as dead time. Candidates overlapping by at least 60% of the shorter interval are treated as duplicate cuts; smaller context overlaps are allowed. Fixed duration remains explicitly selectable for older workflows.
 
@@ -75,7 +75,7 @@ Minimum and maximum durations constrain valid cuts; they are not targets. Contex
     "minimumScore": 0.35,
     "chatLagSeconds": null,
     "maximumChatLagSeconds": 15,
-    "weights": {"heatmap": 0.35, "chat": 0.25, "transcript": 0.30, "audio": 0.10}
+    "weights": {"heatmap": 0.30, "chat": 0.20, "transcript": 0.10, "audio": 0.40}
   },
   "boundaries": {
     "mode": "adaptive",
@@ -100,3 +100,20 @@ Use the app to approve/reject a candidate or produced MP4. To annotate a missed 
 Approval rate is approved divided by reviewed candidates. Rejection counts are exposed as a **false-positive review proxy**. Population false-positive rate is explicitly null because true-negative intervals have not been annotated. Recall is measured only against human-labeled positive intervals using at least 50% interval coverage. These are review metrics, not claims about all moments in a video. Versioned preference calibration now uses explicit selection labels, a reserved video and bounded updates. See [review gallery and learning](review-learning.md) for thresholds, scope, rollback and limitations.
 
 Source contracts: [yt-dlp subtitles](https://github.com/yt-dlp/yt-dlp#subtitle-options), [faster-whisper transcription and word timestamps](https://github.com/SYSTRAN/faster-whisper).
+
+## Interest and preamble policy update
+
+The default weights now prioritize audio (40%) over text (10%), with heatmap 30%
+and chat 20%. `requireInterestEvidence` defaults to true: at least one usable,
+positively weighted audio/chat/heatmap signal must reach the configured minimum
+calibrated score. Sentence structure alone cannot produce a clip. This is still
+an excitement heuristic; loudness is not a humor classifier.
+
+`boundaries.preRollSeconds` defaults to 8, configurable from 0 to 30. Adaptive cuts
+start before the detected transcript interaction onset, or before the peak when
+there is no transcript event. The preamble can include preceding context and is
+kept when optional setup is shortened to respect the maximum. At the analysis
+interval's start it is limited by available media; requested/actual pre-roll and
+that limitation are recorded. With a hard maximum, the end may still be truncated;
+whole cue endings are preferred when they fit after the peak. Explicit fixed mode
+continues to use `beforePeak`. Existing exported MP4s are preserved.

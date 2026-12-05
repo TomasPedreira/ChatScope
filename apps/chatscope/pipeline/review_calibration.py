@@ -8,8 +8,8 @@ import json
 import math
 from datetime import datetime, timezone
 
-BASE_WEIGHTS = {'heatmap': .35, 'chat': .25, 'transcript': .30, 'audio': .10}
-ALGORITHM_VERSION = 1
+BASE_WEIGHTS = {'heatmap': .30, 'chat': .20, 'transcript': .10, 'audio': .40}
+ALGORITHM_VERSION = 2
 
 
 def scope_key(source):
@@ -124,9 +124,10 @@ class WeightCalibrator:
             enabled = bool(db.execute('SELECT enabled FROM learning_settings WHERE id=1').fetchone()[0])
             row = db.execute('SELECT active,holdout,evaluated FROM calibration_scopes WHERE scope=?', (scope,)).fetchone()
             model = db.execute('SELECT weights,evaluation,created,parent FROM weight_models WHERE version=?', (row[0],)).fetchone() if row and row[0] else None
-        return {'scope': scope, 'enabled': enabled, 'version': row[0] if row else None,
+        compatible = bool(model and json.loads(model[1]).get('algorithmVersion') == ALGORITHM_VERSION)
+        return {'scope': scope, 'enabled': enabled, 'version': row[0] if row else None, 'modelCompatible':compatible,
                 'holdout': row[1] if row else None, 'evaluated': json.loads(row[2]) if row and row[2] else None,
-                'weights': json.loads(model[0]) if model else dict(BASE_WEIGHTS),
+                'weights': json.loads(model[0]) if compatible else dict(BASE_WEIGHTS),
                 'validation': json.loads(model[1]) if model else None, 'parent': model[3] if model else None}
 
     def resolve(self, source, requested):
@@ -134,7 +135,7 @@ class WeightCalibrator:
         # Explicit custom profiles retain their intended weights. Models fit the
         # default family; applying them to unrelated manual profiles is unsound.
         compatible = set(requested) == set(BASE_WEIGHTS) and all(abs(requested[n]-BASE_WEIGHTS[n]) < 1e-8 for n in BASE_WEIGHTS)
-        applied = state['enabled'] and state['version'] is not None and compatible
+        applied = state['enabled'] and state['version'] is not None and state['modelCompatible'] and compatible
         return {'weights': state['weights'] if applied else requested, 'version': state['version'] if applied else None,
                 'scope': state['scope'], 'applied': applied, 'enabled': state['enabled'], 'manualProfile': not compatible}
 
@@ -171,7 +172,7 @@ class WeightCalibrator:
         if latest['version'] != state['version'] or latest['holdout'] != holdout:
             return {**result, 'status': 'retry_on_next_review'}
         signatures = {r['id']: r['updatedAt'] for r in records}
-        previous = (state.get('evaluated') or {}).get('signatures',{})
+        previous = (state.get('evaluated') or {}).get('signatures',{}) if (state.get('evaluated') or {}).get('algorithmVersion') == ALGORITHM_VERSION else {}
         changes = sum(previous.get(k) != v for k,v in signatures.items()) + len(set(previous)-set(signatures))
         if previous and changes < 10:
             return {**result, 'status': 'waiting_for_new_reviews', 'newReviews': changes}

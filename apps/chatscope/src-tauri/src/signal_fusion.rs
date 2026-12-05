@@ -18,6 +18,7 @@ pub struct FusionProfile {
     pub transcript_model: String,
     pub weights: BTreeMap<String, f64>,
     pub use_review_weights: bool,
+    pub require_interest_evidence: bool,
     pub minimum_score: f64,
     pub chat_lag_seconds: Option<f64>,
     pub maximum_chat_lag_seconds: u32,
@@ -31,11 +32,12 @@ impl Default for FusionProfile {
             audio: true,
             transcript_model: "small".into(),
             use_review_weights: true,
+            require_interest_evidence: true,
             weights: [
-                ("heatmap".into(), 0.35),
-                ("chat".into(), 0.25),
-                ("transcript".into(), 0.30),
-                ("audio".into(), 0.10),
+                ("heatmap".into(), 0.30),
+                ("chat".into(), 0.20),
+                ("transcript".into(), 0.10),
+                ("audio".into(), 0.40),
             ]
             .into(),
             minimum_score: 0.35,
@@ -53,6 +55,7 @@ pub struct BoundaryProfile {
     pub preferred_minimum_seconds: f64,
     pub maximum_seconds: f64,
     pub context_seconds: f64,
+    pub pre_roll_seconds: f64,
     pub reaction_seconds: f64,
     pub event_gap_seconds: f64,
 }
@@ -64,6 +67,7 @@ impl Default for BoundaryProfile {
             preferred_minimum_seconds: 35.0,
             maximum_seconds: 90.0,
             context_seconds: 12.0,
+            pre_roll_seconds: 8.0,
             reaction_seconds: 3.0,
             event_gap_seconds: 6.0,
         }
@@ -97,6 +101,7 @@ pub fn validate_profiles(
             boundaries.preferred_minimum_seconds,
             boundaries.maximum_seconds,
             boundaries.context_seconds,
+            boundaries.pre_roll_seconds,
             boundaries.reaction_seconds,
             boundaries.event_gap_seconds,
         ]
@@ -106,6 +111,8 @@ pub fn validate_profiles(
         || !(5.0..=180.0).contains(&boundaries.preferred_minimum_seconds)
         || !(boundaries.minimum_seconds..=180.0).contains(&boundaries.maximum_seconds)
         || !(0.0..=60.0).contains(&boundaries.context_seconds)
+        || !(0.0..=30.0).contains(&boundaries.pre_roll_seconds)
+        || boundaries.pre_roll_seconds >= boundaries.maximum_seconds
         || !(0.0..=15.0).contains(&boundaries.reaction_seconds)
         || !(0.1..=15.0).contains(&boundaries.event_gap_seconds)
     {
@@ -454,23 +461,19 @@ fn segment(
             };
             distance(a).total_cmp(&distance(b))
         });
+    let moment_start = event.map_or(peak, |(s, _)| *s);
+    let required_start = (moment_start - b.pre_roll_seconds).max(bounds.start);
     let (mut start, mut end, method) = if let Some((s, e)) = event {
-        let previous_end = events
-            .iter()
-            .filter(|(_, right)| *right <= *s)
-            .map(|(_, right)| *right)
-            .fold(bounds.start, f64::max);
         let next_start = events
             .iter()
             .filter(|(left, _)| *left >= *e)
             .map(|(left, _)| *left)
             .fold(bounds.end, f64::min);
-        let mut left = (peak - b.context_seconds).min(*s - 0.25).max(previous_end);
+        let mut left = (peak - b.context_seconds)
+            .min(*s - b.pre_roll_seconds)
+            .max(bounds.start);
         // Never start halfway through a cue while adding the requested setup.
-        if let Some(cue) = cues
-            .iter()
-            .find(|c| c.start < left && c.end > left && c.start >= previous_end)
-        {
+        if let Some(cue) = cues.iter().find(|c| c.start < left && c.end > left) {
             left = cue.start;
         }
         (
@@ -483,7 +486,7 @@ fn segment(
             .iter()
             .find(|t| t.name == "audio")
             .or_else(|| tracks.iter().find(|t| t.name == "chat"));
-        let mut s = (peak - b.context_seconds).max(bounds.start);
+        let mut s = (peak - b.context_seconds.max(b.pre_roll_seconds)).max(bounds.start);
         let mut e = (peak + b.reaction_seconds + 2.0).min(bounds.end);
         if let Some(audio) = audio {
             if let Some(p) = audio
@@ -516,11 +519,18 @@ fn segment(
     start = start.min(peak);
     end = end.max((peak + 0.1).min(bounds.end));
     if end - start > b.maximum_seconds {
-        // Prefer dropping optional pre-roll over chopping off the payoff.
-        if end - b.maximum_seconds <= peak {
-            start = end - b.maximum_seconds;
-        } else {
-            end = (start + b.maximum_seconds).min(bounds.end);
+        // Optional setup may shrink, but the explicit preamble stays before
+        // the detected moment. Prefer a complete cue ending within the limit.
+        start = (end - b.maximum_seconds).min(required_start).max(start);
+        if end - start > b.maximum_seconds {
+            let limit = start + b.maximum_seconds;
+            end = cues
+                .iter()
+                .filter(|c| c.end <= limit && c.end > peak)
+                .map(|c| c.end)
+                .max_by(f64::total_cmp)
+                .unwrap_or(limit)
+                .min(bounds.end);
         }
     }
     let minimum = b.minimum_seconds.min(bounds.end - bounds.start);
@@ -557,7 +567,7 @@ fn segment(
     (
         start,
         end,
-        json!({"version":2,"method":method,"preferredMinimumSeconds":b.preferred_minimum_seconds,"belowPreferredDuration":end-start < b.preferred_minimum_seconds,"standaloneExchange":standalone_exchange,"hasTranscript":has_text,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Context preference is soft: independent complete exchanges may be shorter. Metrics remain discourse heuristics."}),
+        json!({"version":2,"method":method,"preRollRequestedSeconds":b.pre_roll_seconds,"preRollActualSeconds":(moment_start-start).max(0.0),"momentStart":moment_start,"preRollLimitedBySource":moment_start-bounds.start < b.pre_roll_seconds,"preferredMinimumSeconds":b.preferred_minimum_seconds,"belowPreferredDuration":end-start < b.preferred_minimum_seconds,"standaloneExchange":standalone_exchange,"hasTranscript":has_text,"contextCompleteness":if has_text{json!(if whole{1.0}else{0.4})}else{Value::Null},"payoffCompleteness":if has_text{json!(if payoff{1.0}else{0.4})}else{Value::Null},"eventFocus":if has_text{json!(event_count)}else{Value::Null},"boundaryQuality":boundary_quality,"nonSpeechRatio":if has_text{json!((1.0-speech/(end-start)).clamp(0.0,1.0))}else{Value::Null},"note":"Context preference is soft: independent complete exchanges may be shorter. Metrics remain discourse heuristics."}),
     )
 }
 
@@ -670,6 +680,9 @@ pub fn rank(
             continue;
         }
         let (start, end, boundaries) = segment(peak, &cues, &events, &tracks, bounds, profile);
+        if peak < start || peak >= end {
+            continue;
+        }
         if boundaries["hasTranscript"] == true
             && boundaries["belowPreferredDuration"] == true
             && boundaries["standaloneExchange"] != true
@@ -691,6 +704,16 @@ pub fn rank(
             scores.insert(track.name.clone(),json!({"raw":raw,"calibrated":calibrated,"quality":track.quality,"coverage":coverage,"weight":weight,"effectiveWeight":effective}));
         }
         if denominator <= 0.0 {
+            continue;
+        }
+        // Sentence shape supplies context, not independent evidence of interest.
+        if profile.fusion.require_interest_evidence
+            && !scores.iter().any(|(name, value)| {
+                name != "transcript"
+                    && value["effectiveWeight"].as_f64().unwrap_or(0.0) > 0.0
+                    && value["calibrated"].as_f64().unwrap_or(0.0) >= profile.fusion.minimum_score
+            })
+        {
             continue;
         }
         let interest = numerator / denominator;
@@ -730,6 +753,94 @@ pub fn rank(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transcript_structure_alone_cannot_claim_an_interesting_moment() {
+        let mut profile = ClipProfile::default();
+        let mut value = analysis(
+            json!([{"name":"transcript","quality":0.9,"points":points(100,&[(10,45,0.9)])}]),
+            json!([{"start":10,"end":20,"text":"Why did that happen?"},{"start":20,"end":45,"text":"Because the entire explanation was different from what we had expected!"}]),
+            &profile,
+        );
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(value.clip_candidates.is_empty());
+        profile.fusion.require_interest_evidence = false;
+        rank(
+            &mut value,
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        )
+        .unwrap();
+        assert!(!value.clip_candidates.is_empty());
+    }
+    #[test]
+    fn preamble_precedes_event_onset_and_survives_the_duration_limit() {
+        let mut profile = ClipProfile::default();
+        profile.boundaries.context_seconds = 0.0;
+        let cues = vec![
+            Cue {
+                start: 50.0,
+                end: 55.0,
+                text: "Why did it happen?".into(),
+            },
+            Cue {
+                start: 55.0,
+                end: 75.0,
+                text: "Because we chose the wrong answer!".into(),
+            },
+        ];
+        let events = vec![(50.0, 75.0)];
+        let (start, end, metadata) = segment(
+            56.0,
+            &cues,
+            &events,
+            &[],
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        );
+        assert_eq!(start, 42.0);
+        assert!(end >= 75.0);
+        assert_eq!(metadata["preRollActualSeconds"], 8.0);
+        profile.boundaries.maximum_seconds = 20.0;
+        let (start, end, _) = segment(
+            56.0,
+            &cues,
+            &events,
+            &[],
+            TimeRange {
+                start: 0.0,
+                end: 100.0,
+            },
+            &profile,
+        );
+        assert!(start <= 42.0 && end > 56.0 && end - start <= 20.0);
+        let (_, _, metadata) = segment(
+            56.0,
+            &cues,
+            &events,
+            &[],
+            TimeRange {
+                start: 47.0,
+                end: 100.0,
+            },
+            &profile,
+        );
+        assert_eq!(metadata["preRollActualSeconds"], 3.0);
+        assert_eq!(metadata["preRollLimitedBySource"], true);
+    }
 
     #[test]
     fn sentence_punctuation_does_not_turn_each_line_into_a_clip() {

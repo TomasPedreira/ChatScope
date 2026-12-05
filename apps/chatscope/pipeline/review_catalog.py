@@ -7,6 +7,7 @@ from .native_chat_recording import file_sha256
 from .review_feedback import interval_key
 from .review_calibration import WeightCalibrator, safe_evaluate, scope_key
 from .subtitle_editing import read_json
+from .clip_presentation import timestamp_title, source_folder
 
 
 def allowed(path, roots):
@@ -24,7 +25,7 @@ def catalog(request, store):
     media_root = Path(request.get('mediaRoot',root)).resolve()
     roots = [root, media_root]
     day = root/date
-    entries, warnings = [], []
+    entries, warnings, manifest_cache, production_days = [], [], {}, {}
     sources_path = day/'sources.json'
     if sources_path.is_file():
         for source in read_json(sources_path).get('sources',[]):
@@ -36,8 +37,31 @@ def catalog(request, store):
                     warnings.append(f"{source.get('topic',source.get('id'))}: exportação incompleta; {len(state.get('ready',[]))} clips disponíveis.")
                 for delivery in state.get('ready',[]):
                     original = allowed(delivery['originalPath'],roots)
-                    stem = original.stem.rsplit('-',1)[0]
-                    manifest = original.parents[2]/'jobs'/stem/'job.json'
+                    manifest = delivery.get('manifestPath')
+                    if manifest:
+                        manifest = allowed(manifest,roots)
+                    else:
+                        # Old deliveries used job IDs in filenames. New exports
+                        # have timestamps, so resolve by the original path/hash.
+                        production_day = next((p for p in original.parents if re.fullmatch(r'\d{4}-\d{2}-\d{2}',p.name) and (p/'jobs').is_dir()),None)
+                        if production_day is None:
+                            raise ValueError('Falta a pasta de produção deste clip.')
+                        if production_day not in production_days:
+                            index = {}
+                            paths = list((production_day/'jobs').glob('*/job.json'))
+                            if len(paths)>10000:
+                                raise ValueError('Há demasiados projetos de clips nesta pasta.')
+                            for path in paths:
+                                path = allowed(path,roots)
+                                job = read_json(path)
+                                manifest_cache[path] = job
+                                for clip in job.get('clips',[]):
+                                    if clip.get('status') == 'ready' and clip.get('path'):
+                                        index[(str(Path(clip['path']).resolve()),clip.get('sha256'))] = path
+                            production_days[production_day] = index
+                        manifest = production_days[production_day].get((str(original),delivery['sha256']))
+                        if manifest is None:
+                            raise ValueError('Não foi encontrado o projeto deste clip.')
                     entries.append((manifest,delivery['sha256'],delivery['path'],source.get('topic'),original))
             except (OSError,ValueError,KeyError) as error:
                 warnings.append(str(error))
@@ -51,7 +75,7 @@ def catalog(request, store):
             warnings.append(str(error))
     with store.connect() as db:
         reviews = {row[0]:json.loads(row[1]) for row in db.execute('SELECT id,payload FROM reviews')}
-    result, manifests = {}, {}
+    result, manifests = {}, manifest_cache
     for manifest,digest,delivery,topic,expected_original in entries:
         try:
             manifest = allowed(manifest,roots)
@@ -69,7 +93,8 @@ def catalog(request, store):
             if job.get('recordingStartedAt') is not None:
                 source['recordingStartedAt'] = job['recordingStartedAt']
             identity = interval_key(source,clip['moment'])
-            result[identity] = {'id':identity,'title':source.get('title') or source['id'], 'topic':topic or job.get('topic') or source['id'],
+            result[identity] = {'id':identity,'title':timestamp_title(clip['moment']['start']),'sourceTitle':source.get('title') or source['id'],
+                'sourceGroup':source_folder(source,job.get('recordingStartedAt')), 'topic':topic or job.get('topic') or source['id'],
                 'sourceId':source['id'],'scope':scope_key(source),'source':source,'duration':clip['duration'], 'moment':clip['moment'],
                 'path':str(selected),'sha256':digest,'manifestPath':str(manifest),
                 'canEditSubtitles':(clip.get('captions') or {}).get('status') == 'ready',
@@ -77,7 +102,7 @@ def catalog(request, store):
                 'analysisCandidates':job.get('analysisCandidates') or [c['moment'] for c in job['clips']]}
         except (OSError,ValueError,KeyError,StopIteration,IndexError) as error:
             warnings.append(str(error))
-    return sorted(result.values(),key=lambda c:(c['topic'],c['moment']['start'])), list(dict.fromkeys(warnings))[:10]
+    return sorted(result.values(),key=lambda c:(c['topic'],c['sourceGroup'],c['moment']['start'],c['moment']['end'],c['id'])), list(dict.fromkeys(warnings))[:10]
 
 
 def public_item(item):

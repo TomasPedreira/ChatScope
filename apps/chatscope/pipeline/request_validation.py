@@ -26,10 +26,10 @@ def validate_clip_profile(profile):
     boundaries = profile.get("boundaries", {})
     if not isinstance(fusion, dict) or not isinstance(boundaries, dict):
         raise ValueError("Perfil de análise inválido.")
-    for key in ("enabled", "transcript", "chat", "audio"):
+    for key in ("enabled", "transcript", "chat", "audio", "useReviewWeights", "requireInterestEvidence"):
         if key in fusion and type(fusion[key]) is not bool:
             raise ValueError("Opção de signal fusion inválida.")
-    weights = fusion.get("weights", {"heatmap": .35, "chat": .25, "transcript": .30, "audio": .10})
+    weights = fusion.get("weights", {"heatmap": .30, "chat": .20, "transcript": .10, "audio": .40})
     if not isinstance(weights, dict) or not weights or set(weights)-{"heatmap", "audio", "chat", "transcript"} or any(type(v) not in (int,float) or not math.isfinite(v) or not 0 <= v <= 1 for v in weights.values()) or sum(weights.values()) <= 0:
         raise ValueError("Pesos de signal fusion inválidos.")
     if fusion.get("transcriptModel", "small") not in ("tiny", "base", "small", "medium", "large-v3"):
@@ -40,7 +40,7 @@ def validate_clip_profile(profile):
     minimum, maximum = boundaries.get("minimumSeconds",5), boundaries.get("maximumSeconds",90)
     if any(type(v) not in (int,float) or not math.isfinite(v) for v in (minimum,maximum)) or not 5 <= minimum <= maximum <= 180 or boundaries.get("mode","adaptive") not in ("adaptive","fixed"):
         raise ValueError("Limites adaptativos inválidos.")
-    for key, default, upper in (("contextSeconds",8,60),("reactionSeconds",2,15),("eventGapSeconds",2.5,15)):
+    for key, default, upper in (("contextSeconds",8,60),("preRollSeconds",8,30),("reactionSeconds",2,15),("eventGapSeconds",2.5,15)):
         value=boundaries.get(key,default)
         if type(value) not in (int,float) or not math.isfinite(value) or not (0.1 if key=="eventGapSeconds" else 0) <= value <= upper:
             raise ValueError("Contexto adaptativo inválido.")

@@ -90,3 +90,18 @@ for future boundary-policy work, not silently turned into weight updates.
 
 The gallery runs in the local desktop app. OneDrive still provides access to
 delivered MP4s on a phone; it does not host this local interactive review UI.
+
+## Chronological review
+
+Candidates are still selected and deduplicated by score. Presentation and production
+use source-time order within each video/recording. Clip titles are HH:MM:SS.mmm,
+using the cut's start in the original source timeline. Export filenames use
+HH-MM-SS.mmm.mp4 because Windows forbids colons. Each source/recording has its own
+folder under the requested topic; repeated exports receive a suffix and preserve
+existing files. Live timestamps refer to the captured recording timeline.
+
+The gallery shows the source separately and keeps review IDs based on source and
+interval. Renaming deliveries does not change those IDs or their scores/labels.
+Original masters and subtitle projects remain usable. Model policy version 2 starts
+from audio 40%, heatmap 30%, chat 20%, transcript 10%; older fitted models are kept
+in history but are not applied automatically to the new baseline.

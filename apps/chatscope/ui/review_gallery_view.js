@@ -1,4 +1,4 @@
-import {$} from './dom_helpers.js';
+import {$,formatClipTimestamp} from './dom_helpers.js';
 import {invokeTauriCommand} from './tauri_client.js';
 import {getSubtitleEditor} from './subtitle_editor_view.js';
 
@@ -8,7 +8,9 @@ export function createReviewGallery(){
   const today=new Date();today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
   $('gallery-date').value=today.toISOString().slice(0,10);
   const request=(operation,args={})=>invokeTauriCommand('review_gallery',{operation,date:$('gallery-date').value,...args});
-  const visible=()=>items.filter(c=>(!$('gallery-source').value||c.sourceId===$('gallery-source').value)&&(!$('gallery-pending').checked||!c.review));
+  const sourceKey=c=>c.sourceGroup||c.sourceId;
+  const order=data=>[...data].sort((a,b)=>a.topic.localeCompare(b.topic)||sourceKey(a).localeCompare(sourceKey(b))||a.moment.start-b.moment.start||a.moment.end-b.moment.end||a.id.localeCompare(b.id));
+  const visible=()=>items.filter(c=>(!$('gallery-source').value||sourceKey(c)===$('gallery-source').value)&&(!$('gallery-pending').checked||!c.review));
   const status=(text,error=false)=>{$('gallery-status').textContent=text;$('gallery-status').classList.toggle('error',error);};
   function controls(){
     for(const id of ['gallery-approve','gallery-reject','gallery-next','gallery-prev','gallery-edit','gallery-rollback'])$(id).disabled=busy||!current;
@@ -32,11 +34,11 @@ export function createReviewGallery(){
   }
   function drawList(){
     const selected=$('gallery-source').value;
-    const sources=[...new Map(items.map(c=>[c.sourceId,c.topic])).entries()];
+    const sources=[...new Map(items.map(c=>[sourceKey(c),c.topic])).entries()];
     $('gallery-source').replaceChildren(new Option('Todas as fontes',''),...sources.map(([id,label])=>new Option(label,id)));
     if(sources.some(([id])=>id===selected))$('gallery-source').value=selected;
     const filtered=visible();
-    $('gallery-items').replaceChildren(...filtered.map(c=>new Option(`${c.review?c.review.decision==='approved'?'✓ ':'✕ ':''}${c.topic} · ${c.moment.start.toFixed(0)}s · ${c.duration.toFixed(1)}s`,c.id)));
+    $('gallery-items').replaceChildren(...filtered.map(c=>new Option(`${c.review?c.review.decision==='approved'?'✓ ':'✕ ':''}${formatClipTimestamp(c.moment.start)} · ${c.topic} · ${c.duration.toFixed(1)}s`,c.id)));
     if(current)$('gallery-items').value=current.id;
     const approved=items.filter(c=>c.review?.decision==='approved').length,rejected=items.filter(c=>c.review?.decision==='rejected').length;
     $('gallery-count').textContent=`${items.length} clips · ${approved} aprovados · ${rejected} rejeitados · ${items.length-approved-rejected} por rever`;
@@ -49,7 +51,8 @@ export function createReviewGallery(){
     try{
       const item=await request('open',{itemId:id});if(seq!==opening)return;
       current=item;video.pause();video.src=window.__TAURI__.core.convertFileSrc(item.path);
-      $('gallery-title').textContent=`${item.topic} · ${item.duration.toFixed(1)}s`;
+      $('gallery-title').textContent=formatClipTimestamp(item.moment.start);
+      $('gallery-source-label').textContent=`${item.topic} · ${item.duration.toFixed(1)}s · até ${formatClipTimestamp(item.moment.end)}`;
       $('gallery-path').textContent=item.path;
       $('gallery-reason').value=item.review?.reason||'';
       $('gallery-category').value=item.review?.category||'';
@@ -61,7 +64,7 @@ export function createReviewGallery(){
     if(refreshing||busy)return;
     refreshing=true;
     try{
-      const data=await request('list');items=data.clips;learning=data.learning;
+      const data=await request('list');items=order(data.clips);learning=data.learning;
       drawList();drawLearning();
       const filtered=visible();
       if(select||!current||!filtered.some(c=>c.id===current.id))await openItem(filtered[0]?.id);
@@ -84,7 +87,7 @@ export function createReviewGallery(){
       drawList();
       const messages={activated:'Nova versão dos pesos ativada após validação.',waiting_for_reviews:'A reunir exemplos para calibrar os pesos.',waiting_for_balanced_videos:'Faltam avaliações equilibradas em vídeos diferentes.',waiting_for_new_reviews:'A aguardar mais 10 avaliações novas ou alteradas.',validation_did_not_improve:'Os novos pesos não melhoraram a validação; mantidos os atuais.',disabled:'Aprendizagem pausada.',error:'Avaliação guardada; a calibração encontrou um erro.'};
       status(`Avaliação guardada. ${messages[result.learning?.status]||''}`);
-      const data=await request('list');items=data.clips;learning=data.learning;drawList();drawLearning();
+      const data=await request('list');items=order(data.clips);learning=data.learning;drawList();drawLearning();
     }catch(error){status(String(error),true);}finally{busy=false;controls();}
   }
   $('open-review-gallery').onclick=async()=>{dialog.showModal();await refresh(!current);};

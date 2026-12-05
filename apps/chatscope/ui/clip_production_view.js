@@ -3,6 +3,7 @@ import {
   formatMediaTime,
   createTextElement,
   showToast,
+  formatClipTimestamp,
 } from "./dom_helpers.js";
 import { invokeTauriCommand } from "./tauri_client.js";
 import { getSubtitleEditor } from "./subtitle_editor_view.js";
@@ -62,7 +63,7 @@ export function createClipProductionView(getSessionSnapshot) {
       if (key === lastProductionSignature) return;
       lastProductionSignature = key;
       $("production-clips").replaceChildren(
-        ...clips.map((clip, index) => {
+        ...clips.map((clip,index)=>({clip,index})).sort((a,b)=>(a.clip.moment?.start||0)-(b.clip.moment?.start||0)||(a.clip.moment?.end||0)-(b.clip.moment?.end||0)).map(({clip,index}) => {
           const row = document.createElement("div");
           row.className = "production-clip";
           const statuses = {
@@ -78,7 +79,7 @@ export function createClipProductionView(getSessionSnapshot) {
             createTextElement(
               "span",
               "",
-              `${index + 1}. ${formatMediaTime(clip.moment?.start)} — ${formatMediaTime(clip.moment?.end)} · ${statuses[clip.status] || clip.status}${clip.error ? ` · ${clip.error}` : ""}`,
+              `${formatClipTimestamp(clip.moment?.start)} · até ${formatMediaTime(clip.moment?.end)} · ${statuses[clip.status] || clip.status}${clip.error ? ` · ${clip.error}` : ""}`,
             ),
           );
           if (clip.chat) {

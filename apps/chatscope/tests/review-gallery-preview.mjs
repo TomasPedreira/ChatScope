@@ -20,6 +20,8 @@ const page=await browser.newPage({viewport:{width:1280,height:860}});
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
 await page.addInitScript(()=>{
   const clips=Array.from({length:5},(_,i)=>({id:String(i),topic:'Source '+i,sourceId:'video'+i,duration:40+i,moment:{start:i*60,end:i*60+40},path:'C:\\clip'+i+'.mp4',canEditSubtitles:i>0}));
+  clips.push({...clips[1],id:'early',moment:{start:15,end:55}}, {...clips[1],id:'late',moment:{start:150,end:190}});
+  clips.reverse();
   let enabled=true;window.galleryCalls=[];
   window.__TAURI__={core:{convertFileSrc:path=>'asset://localhost/'+encodeURIComponent(path),invoke:async(name,args)=>{
     window.galleryCalls.push({name,args});
@@ -38,8 +40,9 @@ await page.addInitScript(()=>{
 try{
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.locator('#open-review-gallery').click();
-  await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent.includes('Source 0'));
-  assert.equal(await page.locator('#gallery-items option').count(),5);
+  await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent==='00:00:00.000');
+  assert.equal(await page.locator('#gallery-items option').count(),7);
+  assert.deepEqual(await page.locator('#gallery-items option').evaluateAll(options=>options.map(o=>o.value)),['0','early','1','late','2','3','4']);
   assert(await page.locator('#gallery-edit').isDisabled());
   await page.locator('#gallery-reject').click();
   assert.match(await page.locator('#gallery-status').textContent(),/Escolhe o motivo/);
@@ -53,15 +56,15 @@ try{
   assert.equal(record.args.itemId,'0');
   assert(!await page.evaluate(()=>window.injected));
   await page.locator('#gallery-next').click();
-  await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent.includes('Source 1'));
+  await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent==='00:00:15.000');
   assert(await page.locator('#gallery-edit').isEnabled());
   await page.locator('#gallery-approve').click();
   await page.waitForFunction(()=>document.querySelector('#gallery-count').textContent.includes('1 aprovados'));
   await page.locator('#gallery-pending').check();
-  await page.waitForFunction(()=>document.querySelector('#gallery-items').options.length===3);
+  await page.waitForFunction(()=>document.querySelector('#gallery-items').options.length===5);
   await page.waitForFunction(()=>!document.querySelector('#gallery-next').disabled);
   await page.locator('#gallery-source').selectOption('video3');
-  await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent.includes('Source 3'));
+  await page.waitForFunction(()=>document.querySelector('#gallery-title').textContent==='00:03:00.000');
   await page.locator('.gallery-learning summary').click();
   await page.locator('#gallery-learning').uncheck();
   await page.waitForFunction(()=>document.querySelector('#gallery-learning-state').textContent.includes('pausada'));

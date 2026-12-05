@@ -109,6 +109,6 @@ const optedOut=await run('opt-out',{
   clipProfile:{fusion:{useReviewWeights:false,transcript:false,chat:false}},
 });
 assert.equal(optedOut.video.evidence.reviewWeights.applied,false);
-assert.equal(optedOut.video.clipProfile.fusion.weights.audio,.1);
+assert.equal(optedOut.video.clipProfile.fusion.weights.audio,.4);
 await writeFile(path.join(folder,'verification.json'),JSON.stringify({durations:clips.map(c=>c.duration),metrics},null,2));
 console.log(JSON.stringify({test:'signal-fusion-native',clips:clips.length,durations:clips.map(c=>c.duration),approvalRate:metrics.approvalRate,hashes:'verified',reviewPersistence:'passed',folder}));

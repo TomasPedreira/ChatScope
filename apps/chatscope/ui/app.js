@@ -4,6 +4,7 @@ import {
   formatMediaTime,
   createTextElement,
   showToast,
+  chronologicalMoments,
 } from "./dom_helpers.js";
 import { invokeTauriCommand } from "./tauri_client.js";
 import { createClipProductionView } from "./clip_production_view.js";
@@ -180,7 +181,7 @@ function renderVideoAnalysis(data) {
   $("video-explanation").textContent = audio
     ? "O volume pode destacar música, ruído ou entusiasmo. É uma sugestão heurística: confirma o contexto. Num direto, os tempos referem-se à gravação local."
     : "O heatmap é um sinal relativo de repetição, sem contagens de cliques ou percentagens de espectadores. A disponibilidade depende do vídeo e pode mudar.";
-  const moments = data.moments || [];
+  const moments = chronologicalMoments(data.moments);
   $("video-pill").textContent = $("chat-pill").textContent;
   $("video-pill").className = $("chat-pill").className;
   $("users").textContent = formatNumber(points.length);
@@ -341,7 +342,7 @@ function markSelectedClipCandidate() {
   }
 }
 function renderChatActivity(analysis) {
-  const moments = sessionSnapshot.moments ?? analysis.highlights;
+  const moments = chronologicalMoments(sessionSnapshot.moments ?? analysis.highlights);
   $("users").textContent = formatNumber(analysis.users);
   $("reactions").textContent = formatNumber(analysis.reactions);
   $("highlight-count").textContent = formatNumber(moments.length);
@@ -588,6 +589,7 @@ $("capture-form").addEventListener("submit", async (event) => {
       preferredMinimumSeconds: Number($("clip-preferred-minimum").value),
       maximumSeconds: Number($("clip-duration").value),
       contextSeconds: Number($("clip-before").value),
+      preRollSeconds: Number($("clip-pre-roll").value),
     },
   };
   if (

@@ -25,6 +25,7 @@
         <label>ClipScore mínimo <input id="minimum-score" type="number" min="0" max="100" value="35"> /100</label>
         <label>Atraso do chat <input id="analysis-chat-lag" type="number" min="0" max="30" placeholder="auto"> s</label>
         <label>Antes do pico <input id="clip-before" type="number" min="0" max="180" step="1" value="20"> s</label>
+        <label>Preamble antes do momento <input id="clip-pre-roll" type="number" min="0" max="30" step="1" value="8"> s</label>
         <label>Rigor do threshold <input id="threshold-multiplier" type="number" min="0" max="4" step="0.25" value="1"> σ acima da média</label>
         <span>Quantidade automática: seleciona os picos que passam o threshold, sem preencher uma quota.</span>
         <label><input id="video-mode" type="checkbox"> Twitch: capturar vídeo e analisar áudio</label>
@@ -105,7 +106,7 @@
   <dialog id="review-gallery" aria-labelledby="gallery-heading">
     <header class="gallery-toolbar"><h2 id="gallery-heading">Rever clips</h2><button id="gallery-close" type="button">Fechar</button></header>
     <div class="gallery-toolbar"><label>Dia <input id="gallery-date" type="date"></label><select id="gallery-source" aria-label="Filtrar fonte"></select><label><input id="gallery-pending" type="checkbox"> Só por rever</label><button id="gallery-refresh" type="button">Atualizar</button><span id="gallery-count"></span></div>
-    <div class="gallery-body"><section class="gallery-player"><h3 id="gallery-title"></h3><video id="gallery-video" controls preload="metadata"></video><p id="gallery-path"></p></section><section class="gallery-evaluation">
+    <div class="gallery-body"><section class="gallery-player"><h3 id="gallery-title"></h3><p id="gallery-source-label"></p><video id="gallery-video" controls preload="metadata"></video><p id="gallery-path"></p></section><section class="gallery-evaluation">
       <label>Clips <select id="gallery-items" size="8" aria-label="Clips para rever"></select></label>
       <div class="gallery-toolbar"><button id="gallery-prev" type="button">Anterior</button><button id="gallery-next" type="button">Seguinte</button><button id="gallery-edit" type="button">Editar legendas</button></div>
       <label>Motivo da rejeição <select id="gallery-category"><option value="">Escolher…</option value="selection">Momento sem interesse</option><option value="context">Contexto cortado</option><option value="duration">Duração inadequada</option><option value="captions">Erro nas legendas</option><option value="production">Problema de imagem/áudio</option><option value="duplicate">Momento repetido</option></select></label>

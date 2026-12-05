@@ -11,6 +11,7 @@ from .request_validation import validate_clip_profile, validate_render_profile
 from .review_index import build_review_index
 from .chat_models import ChatProfile
 from .native_chat_service import NativeChatService
+from .clip_presentation import timestamp_title, source_folder, available_clip_path
 
 
 def render_clip_batch(request):
@@ -21,7 +22,7 @@ def render_clip_batch(request):
     output_root = Path(request["root"]).resolve()
     job_folder = output_root / current_lisbon_date() / "jobs" / request["id"]
     job_folder.mkdir(parents=True, exist_ok=False)
-    clip_candidates = request["moments"]
+    clip_candidates = sorted(request["moments"],key=lambda item:(item['start'],item['end']))
     if not 1 <= len(clip_candidates) <= 1000:
         raise ValueError("A fila deve ter entre 1 e 1000 intervalos; a quantidade detetada depende do threshold.")
     topic = request.get("topic", "geral")
@@ -128,9 +129,9 @@ def render_clip_batch(request):
                 save_production_manifest(job_folder, output_root, manifest)
                 output_folder = day_folder / "clips" / topic
                 output_folder.mkdir(parents=True, exist_ok=True)
-                final_clip_path = (
-                    output_folder / f"{request['id']}-{clip['index'] + 1:02}.mp4"
-                )
+                output_folder = output_folder/source_folder(bounds,request.get('recordingStartedAt'))
+                output_folder.mkdir(parents=True,exist_ok=True)
+                final_clip_path = available_clip_path(output_folder,clip_start_seconds)
                 rendered_clip_path = clip_folder / "draft.mp4"
                 rendered_metadata = FFmpegRenderer().render(
                     local_master_path,
@@ -156,6 +157,8 @@ def render_clip_batch(request):
                     status="ready",
                     path=str(final_clip_path),
                     sha256=digest,
+                    title=timestamp_title(clip_start_seconds),
+                    manifestPath=str(job_folder/'job.json'),
                     media=str(local_master_path),
                     mediaOrigin=master_source_offset_seconds,
                     duration=rendered_metadata["duration"],
