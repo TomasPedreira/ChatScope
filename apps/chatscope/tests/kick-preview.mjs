@@ -45,6 +45,7 @@ try{
   assert.equal(call.args.start,'2');assert.equal(call.args.end,'7');assert.equal(call.args.renderProfile.aspect,'9:16');
   assert.equal(call.args.renderProfile.captionProfile.targetLanguage,'en');
   assert.equal(await page.locator('#caption-source-language').isEnabled(),true);
+  await page.locator('.render-settings > summary').click();
   await page.locator('#render-captions').uncheck();
   assert.equal(await page.locator('#caption-source-language').isDisabled(),true);
   await page.locator('#render-captions').check();await page.locator('#caption-source-language').selectOption('pt');await page.locator('#render-selection').click();

@@ -7,7 +7,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [{
-      "title": "ChatScope · Twitch Chat",
+      "title": "ChatScope · Clips",
       "width": 1280, "height": 860,
       "minWidth": 900, "minHeight": 600,
       "visible": false,
@@ -21,4 +21,3 @@
   },
   "bundle": { "active": false, "icon": ["icons/icon.ico"] }
 }
-

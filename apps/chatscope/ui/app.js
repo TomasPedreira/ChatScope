@@ -682,11 +682,15 @@ $("example-live").addEventListener("click", () => {
   $("url").focus();
 });
 $("url").addEventListener("input", updateStartLabel);
-for (const id of ["clip-duration", "clip-before", "threshold-multiplier"])
-  $(id).addEventListener("input", () => {
-    $("clip-profile-summary").textContent =
-      `Perfil do clip · ${$("clip-duration").value || "—"} s`;
-  });
+function updateClipProfileSummary() {
+  const maximum = $("clip-duration").value || "—";
+  $("clip-profile-summary").textContent = $("adaptive-duration").checked
+    ? `Perfil do clip · adaptativo · ${$("clip-minimum").value || "—"}–${maximum} s`
+    : `Perfil do clip · fixo · ${maximum} s`;
+}
+for (const id of ["clip-duration", "clip-minimum", "adaptive-duration"])
+  $(id).addEventListener("input", updateClipProfileSummary);
+updateClipProfileSummary();
 $("example-live").addEventListener("click", updateStartLabel);
 $("example-youtube").addEventListener("click", () => {
   $("url").value = "https://www.youtube.com/watch?v=YE7VzlLtp-4";

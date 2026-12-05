@@ -38,7 +38,7 @@ try {
         session = {source:fixture.source,status:'complete',detail:'Extração concluída · mensagens prontas para exportar',total:fixture.messageCount,position:900,elapsed:14,messages:fixture.messages,analysis:fixture.analysis};
         return;
       }
-      if (name === 'export_chat') return null;
+      if (name === 'export_chat' || name === 'get_production') return null;
       throw new Error(`Unexpected invocation: ${name}`);
     }}};
   }, {fixture});
@@ -73,6 +73,27 @@ try {
   assert(bounds.y+bounds.height<=700, 'Export controls must remain on screen');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow');
   await page.screenshot({path:path.join(root,'artifacts/ui-compact.png')});
+  for (const viewport of [{width:1280,height:860},{width:900,height:600},{width:640,height:800}]) {
+    await page.setViewportSize(viewport);
+    const reviewButton = await page.locator('#open-review-gallery').boundingBox();
+    assert(reviewButton && reviewButton.x >= 0 && reviewButton.x + reviewButton.width <= viewport.width,
+      'Review must remain available in the header at compact widths');
+    for (const selector of ['.clip-profile','.render-settings','.moment-review']) {
+      if (!await page.locator(selector).evaluate(element=>element.open)) await page.locator(selector+' > summary').click();
+    }
+    assert(await page.locator('main').evaluate(element=>element.scrollWidth<=element.clientWidth+1),
+      'Expanded settings must not overflow horizontally');
+    assert(await page.locator('.export-bar').evaluate(element=>element.getBoundingClientRect().bottom<=innerHeight+1),
+      'Expanded settings must leave session exports reachable');
+  }
+  await page.setViewportSize({width:1280,height:860});
+  await page.locator('#adaptive-duration').uncheck();
+  assert.match(await page.locator('#clip-profile-summary').textContent(),/fixo/);
+  await page.locator('#adaptive-duration').check();
+  await page.locator('#clip-minimum').fill('10');
+  assert.match(await page.locator('#clip-profile-summary').textContent(),/adaptativo · 10–90 s/);
+  await page.locator('main').evaluate(element=>element.scrollTop=0);
+  await page.screenshot({path:path.join(root,'artifacts/ui-settings.png')});
   assert.deepEqual(errors,[]);
   await writeFile(path.join(root,'artifacts/ui-checks.json'),JSON.stringify({scope:'Isolated headless frontend, real recorded VOD fixture',messages:fixture.messageCount,renderedMessages:400,highlights:fixture.analysis.highlights.length,viewports:['1280x860','1020x700'],filtering:'passed',momentNavigation:'passed',overflow:'passed',javascriptErrors:errors},null,2));
   console.log('Headless UI: rendering, filtering, compact layout passed. No desktop input.');

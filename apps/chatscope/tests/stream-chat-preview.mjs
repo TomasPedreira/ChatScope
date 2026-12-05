@@ -46,6 +46,7 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port);
   assert.equal(await page.locator("#render-captions").isChecked(), true);
   assert.equal(await page.locator("#caption-style").inputValue(), "word_highlight");
+  await page.locator('.render-settings > summary').click();
   await page.locator("#render-chat").check();
   await page.locator("#chat-settings summary").click();
   assert.equal(await page.locator("#chat-offset").isEnabled(), true);

@@ -44,6 +44,8 @@ try{
   assert.equal(await page.locator('#gallery-items option').count(),7);
   assert.deepEqual(await page.locator('#gallery-items option').evaluateAll(options=>options.map(o=>o.value)),['0','early','1','late','2','3','4']);
   assert(await page.locator('#gallery-edit').isDisabled());
+  assert.equal(await page.locator('#gallery-category option[value="selection"]').count(),1,
+    'Selection rejection must be available as a distinct category');
   await page.locator('#gallery-reject').click();
   assert.match(await page.locator('#gallery-status').textContent(),/Escolhe o motivo/);
   assert.equal(await page.evaluate(()=>window.galleryCalls.filter(c=>c.args.operation==='record').length),0);
@@ -71,6 +73,11 @@ try{
   await page.locator('.gallery-learning summary').click();
   await page.locator('#gallery-learning').uncheck();
   await page.waitForFunction(()=>document.querySelector('#gallery-learning-state').textContent.includes('pausada'));
+  for(const viewport of [{width:1280,height:860},{width:900,height:600},{width:640,height:800}]){
+    await page.setViewportSize(viewport);
+    assert(await page.locator('#review-gallery').evaluate(element=>element.scrollWidth<=element.clientWidth+1),
+      'Gallery filters and review fields must fit the dialog');
+  }
   await page.setViewportSize({width:900,height:600});
   assert(await page.locator('#gallery-reject').isVisible());
   await mkdir(path.join(root,'artifacts'),{recursive:true});
